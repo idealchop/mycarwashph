@@ -103,6 +103,8 @@ export interface MeResponse {
 export interface Booking {
   id: string;
   reference: string;
+  /** Paid online through River Mobile (the Bridge reports it; no money moves through Mycarwash). */
+  riverPayment?: { status: "paid" | "refunded"; amountCentavos: number; refundStatus?: string | null } | null;
   status: string;
   serviceIds: string[];
   vehicleSize: string;

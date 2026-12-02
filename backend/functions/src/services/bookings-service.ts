@@ -10,6 +10,7 @@ import { notifyShop } from "./notify-service.js";
 import { allocateQueueItem } from "./queue-service.js";
 import { paths } from "./paths.js";
 import { RIVER_SOURCE, toRiverStatus } from "../river/status.js";
+import { nextRiverPayment, riverPaymentView, type RiverPaymentInput } from "../river/payment.js";
 
 /** Check-in QR payload shown in River Mobile: MCW1.<businessId>.<bookingId>.<code> */
 export const checkInPayload = (businessId: string, bookingId: string, code: string) =>
@@ -133,11 +134,14 @@ export async function createApiBooking(store: DocStore, clientId: string, input:
   if (!business || !business.riverMobile.listed || business.planStatus !== "active") {
     throw notFound("Shop not found or not listed on River Mobile.");
   }
+  let totalCentavos: number | null = 0;
   for (const serviceId of input.serviceIds) {
     const service = await store.get<Service>(paths.service(input.shopId, serviceId));
     if (!service || !service.active || !service.listedOnRiverMobile) {
       throw unprocessable(`Service ${serviceId} is not bookable at this shop.`, "invalid_service");
     }
+    const price = service.pricesBySize?.[input.vehicleSize];
+    totalCentavos = totalCentavos !== null && typeof price === "number" && price > 0 ? totalCentavos + price : null;
   }
   const bookingId = store.newId();
   const code = randomCode(8);
@@ -157,6 +161,7 @@ export async function createApiBooking(store: DocStore, clientId: string, input:
     acceptedBy: null,
     checkedInAt: null,
     queueItemId: null,
+    totalCentavos: totalCentavos && totalCentavos > 0 ? totalCentavos : null,
     createdAt: at,
     updatedAt: at,
   };
@@ -185,6 +190,7 @@ export async function createApiBooking(store: DocStore, clientId: string, input:
     riverStatus: toRiverStatus(booking.status),
     source: RIVER_SOURCE,
     shopId: input.shopId,
+    totalCentavos: booking.totalCentavos ?? null,
     checkIn: { code, qrPayload: checkInPayload(input.shopId, bookingId, code) },
     createdAt: at,
   };
@@ -210,6 +216,8 @@ export function apiBookingView(b: Doc<Booking>, businessId: string) {
     scheduledStart: b.scheduledStart,
     checkedInAt: b.checkedInAt,
     externalBookingRef: b.external?.externalBookingRef ?? null,
+    totalCentavos: b.totalCentavos ?? null,
+    payment: riverPaymentView(b.riverPayment),
     updatedAt: b.updatedAt,
   };
 }
@@ -245,6 +253,8 @@ export function apiOrderView(b: Doc<Booking>, businessId: string) {
     slotStart: b.scheduledStart,
     checkedInAt: b.checkedInAt,
     externalRef: b.external?.externalBookingRef ?? null,
+    totalCentavos: b.totalCentavos ?? null,
+    payment: riverPaymentView(b.riverPayment),
     updatedAt: b.updatedAt,
   };
 }
@@ -275,4 +285,33 @@ export async function apiCancel(store: DocStore, clientId: string, bookingId: st
     await notifyShop(store, index.businessId, { type: "booking.status", title: "Booking cancelled", body: `${result.booking.reference} was cancelled by the customer.`, bookingId }, now);
   }
   return { booking: result.booking, businessId: index.businessId };
+}
+
+/**
+ * River Mobile online payment update (POST /v1/orders/{id}/payment). Records the
+ * Bridge's PayMongo payment (or its refund) on the booking as `riverPayment`,
+ * whatever the booking's status: a cancelled booking can still learn it was
+ * paid and then refunded. Status webhooks do not fire (status is unchanged).
+ */
+export async function apiRecordPayment(store: DocStore, clientId: string, bookingId: string, input: RiverPaymentInput, now: Date) {
+  const index = await store.get<ApiBookingIndex>(paths.apiBookingIndex(bookingId));
+  if (!index || index.clientId !== clientId) throw notFound("Booking not found.");
+  const path = paths.booking(index.businessId, bookingId);
+  const at = now.toISOString();
+  const result = await store.runTransaction(async (tx) => {
+    const booking = await tx.get<Booking>(path);
+    if (!booking) throw notFound("Booking not found.");
+    const next = nextRiverPayment(booking.riverPayment, input, at);
+    if (next.duplicate) return { ...next, booking };
+    tx.update(path, { riverPayment: next.payment });
+    await writeAudit(
+      store,
+      index.businessId,
+      { actor: { type: "api_client", id: clientId }, action: `booking.river_payment.${next.payment.status}`, target: path, meta: { reference: input.reference, amountCentavos: input.amountCentavos, refundStatus: next.payment.refundStatus } },
+      now,
+      tx,
+    );
+    return { ...next, booking: { ...booking, riverPayment: next.payment } };
+  });
+  return { orderId: bookingId, shopId: index.businessId, payment: riverPaymentView(result.payment), duplicate: result.duplicate };
 }
