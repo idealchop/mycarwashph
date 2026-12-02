@@ -252,4 +252,52 @@ describe("River Mobile /v1 API and Scan", () => {
       expect(res.status).toBe(409);
     });
   });
+
+  describe("River Mobile online payment (POST /v1/orders/{id}/payment)", () => {
+    const create = async () => {
+      await request(ctx.app).patch(`/businesses/${shop}`).set(auth("alice")).send({ riverMobileListed: true });
+      await request(ctx.app).patch(`/businesses/${shop}/services/${serviceId}`).set(auth("alice")).send({ pricesBySize: { medium: 25000 }, listedOnRiverMobile: true, active: true });
+      const created = await book("pay-book-0001");
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+      expect(created.body.totalCentavos).toBe(25000);
+      return created.body.bookingId as string;
+    };
+    const paid = { status: "paid", method: "card", amountCentavos: 25000, reference: "pay_unit_1", paidAt: "2026-12-02T03:00:00.000Z", shopId: "hint" };
+
+    it("records paid once, shows it to the owner, then a refund; rejects another payment", async () => {
+      const bookingId = await create();
+      const first = await riverCall(ctx.publicApp, "POST", `/v1/bookings/${bookingId}/payment`, { idem: "rmpay_pay_unit_1", body: paid });
+      expect(first.status).toBe(200);
+      expect(first.body).toMatchObject({ orderId: bookingId, duplicate: false, payment: { status: "paid", amountCentavos: 25000, reference: "pay_unit_1" } });
+      const replay = await riverCall(ctx.publicApp, "POST", `/v1/bookings/${bookingId}/payment`, { idem: "rmpay_pay_unit_1", body: paid });
+      expect(replay.headers["idempotent-replayed"]).toBe("true");
+      const again = await riverCall(ctx.publicApp, "POST", `/v1/orders/${bookingId}/payment`, { idem: "rmpay_pay_unit_1b", body: paid });
+      expect(again.body.duplicate).toBe(true);
+      const other = await riverCall(ctx.publicApp, "POST", `/v1/orders/${bookingId}/payment`, { idem: "rmpay_pay_unit_2", body: { ...paid, reference: "pay_unit_2" } });
+      expect(other.status).toBe(409);
+
+      const owner = await request(ctx.app).get(`/businesses/${shop}/bookings/${bookingId}`).set(auth("alice"));
+      expect(owner.body.data.riverPayment).toMatchObject({ source: "river_mobile", status: "paid", amountCentavos: 25000 });
+      const view = await riverCall(ctx.publicApp, "GET", `/v1/bookings/${bookingId}`, {});
+      expect(view.body.payment).toMatchObject({ status: "paid" });
+
+      await riverCall(ctx.publicApp, "POST", `/v1/bookings/${bookingId}/cancel`, { idem: "pay-cancel-0001", body: {} });
+      const refund = { ...paid, status: "refunded", refundedCentavos: 25000, refundStatus: "pending", refundId: "ref_unit_1", refundedAt: "2026-12-02T03:05:00.000Z" };
+      const r1 = await riverCall(ctx.publicApp, "POST", `/v1/bookings/${bookingId}/payment`, { idem: "rmrefund_pay_unit_1_pending", body: refund });
+      expect(r1.body).toMatchObject({ duplicate: false, payment: { status: "refunded", refundStatus: "pending", refundedCentavos: 25000 } });
+      const r2 = await riverCall(ctx.publicApp, "POST", `/v1/bookings/${bookingId}/payment`, { idem: "rmrefund_pay_unit_1_succeeded", body: { ...refund, refundStatus: "succeeded" } });
+      expect(r2.body.payment.refundStatus).toBe("succeeded");
+      const late = await riverCall(ctx.publicApp, "POST", `/v1/bookings/${bookingId}/payment`, { idem: "rmrefund_pay_unit_1_pending2", body: refund });
+      expect(late.body).toMatchObject({ duplicate: true, payment: { refundStatus: "succeeded" } });
+      const stalePaid = await riverCall(ctx.publicApp, "POST", `/v1/bookings/${bookingId}/payment`, { idem: "rmpay_pay_unit_1c", body: paid });
+      expect(stalePaid.body.payment.status).toBe("refunded");
+    });
+
+    it("validates the body, needs an Idempotency-Key, and hides other clients' bookings", async () => {
+      const bookingId = await create();
+      expect((await riverCall(ctx.publicApp, "POST", `/v1/bookings/${bookingId}/payment`, { body: paid })).status).toBe(400);
+      expect((await riverCall(ctx.publicApp, "POST", `/v1/bookings/${bookingId}/payment`, { idem: "rmpay_bad_1", body: { ...paid, method: "cash" } })).status).toBe(400);
+      expect((await riverCall(ctx.publicApp, "POST", `/v1/bookings/nope123/payment`, { idem: "rmpay_bad_2", body: paid })).status).toBe(404);
+    });
+  });
 });

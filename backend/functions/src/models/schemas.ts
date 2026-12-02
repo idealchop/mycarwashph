@@ -179,6 +179,22 @@ export const v1CreateOrderSchema = z.object({
   notes: z.string().max(500).optional(),
 });
 
+/** POST /v1/orders/{id}/payment: the River Bridge reports a PayMongo payment or its refund. */
+export const v1PaymentSchema = z.object({
+  status: z.enum(["paid", "refunded"]),
+  method: z.enum(["online", "gcash", "paymaya", "grab_pay", "card"]),
+  amountCentavos: z.number().int().min(1).max(10_000_000),
+  reference: z.string().trim().regex(/^[A-Za-z0-9_.:=-]{4,128}$/),
+  paidAt: z.iso.datetime({ offset: true }).optional(),
+  refundedCentavos: z.number().int().min(1).max(10_000_000).optional(),
+  refundStatus: z.enum(["pending", "succeeded"]).optional(),
+  refundId: z.string().trim().max(128).optional(),
+  refundedAt: z.iso.datetime({ offset: true }).optional(),
+  reason: z.string().trim().max(80).optional(),
+  /** Lookup hint the Bridge always sends; the booking index is authoritative. */
+  shopId: z.string().max(128).optional(),
+});
+
 export const v1CancelSchema = z.object({
   reason: z.string().trim().max(200).optional(),
 });

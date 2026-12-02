@@ -201,6 +201,10 @@ export interface Booking {
   queueItemId: string | null;
   /** Customer cancel reason from River Mobile (POST /v1/orders/{id}/cancel). */
   cancelReason?: string | null;
+  /** Sum of the booked services' prices for this vehicle size (centavos); null when a price is not set. */
+  totalCentavos?: number | null;
+  /** Paid online through River Mobile (POST /v1/orders/{id}/payment). Absent = pay at the shop. */
+  riverPayment?: import("../river/payment.js").RiverPayment | null;
   /** Booking-link (QR web page) bookings: sha256 of the customer ticket token. */
   linkTokenHash?: string | null;
   /** Customer pay preference from the booking link ("shop" today; "online" when checkout is on). */

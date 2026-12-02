@@ -5,9 +5,9 @@ import { limitBody, requireIdempotencyKey, requireScope, riverPartnerAuth } from
 import { getPartner } from "../../middleware/context.js";
 import { validateBody } from "../../middleware/validate.js";
 import { badRequest, notFound } from "../../lib/errors.js";
-import { v1CancelSchema, v1CheckInSchema, v1CreateBookingSchema, v1CreateOrderSchema } from "../../models/schemas.js";
+import { v1CancelSchema, v1CheckInSchema, v1PaymentSchema, v1CreateBookingSchema, v1CreateOrderSchema } from "../../models/schemas.js";
 import type { Business, Service } from "../../models/types.js";
-import { apiBookingView, apiCancel, apiCheckIn, apiOrderView, createApiBooking, getApiBooking, type ApiBookingInput } from "../../services/bookings-service.js";
+import { apiBookingView, apiCancel, apiCheckIn, apiRecordPayment, apiOrderView, createApiBooking, getApiBooking, type ApiBookingInput } from "../../services/bookings-service.js";
 import { withIdempotency } from "../../services/idempotency-service.js";
 import { paths } from "../../services/paths.js";
 import { listNearbyShops, parseShopsQuery } from "../../river/shops.js";
@@ -129,6 +129,15 @@ export function publicRoutes(deps: Deps) {
     });
   });
 
+  /** River Mobile online payment (PayMongo via the Bridge): paid, then maybe refunded. Never moves money here. */
+  const payment = (param: "orderId" | "bookingId") =>
+    async (req: Parameters<Parameters<typeof r.post>[1]>[0], res: Response) => {
+      const bookingId = id(req.params[param]);
+      const { shopId: _hint, ...input } = req.body as import("zod").infer<typeof v1PaymentSchema>;
+      await once(req, res, 200, () => apiRecordPayment(store, clientId(res), bookingId, input, deps.now()));
+    };
+  r.post("/orders/:orderId/payment", requireScope("orders:write"), idem, validateBody(v1PaymentSchema), payment("orderId"));
+
   // ---- Legacy Carwash paths (what the Bridge's carwash adapter calls today) ----
 
   r.post("/bookings", requireScope("orders:write"), idem, validateBody(v1CreateBookingSchema), async (req, res) => {
@@ -152,6 +161,8 @@ export function publicRoutes(deps: Deps) {
       return { ...apiBookingView(booking, businessId), riverStatus: toRiverStatus(booking.status) };
     });
   });
+
+  r.post("/bookings/:bookingId/payment", requireScope("orders:write"), idem, validateBody(v1PaymentSchema), payment("bookingId"));
 
   return r;
 }

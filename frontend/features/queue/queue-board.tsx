@@ -58,7 +58,8 @@ function Actions({ row, freeBay, noBays, onAct, onPay }: { row: Job; freeBay: { 
 
 function Row({ row, onOpen, ...rest }: { row: Job; freeBay: { id: string; name: string } | null; noBays?: boolean; onAct: (fn: (shopId: string) => Promise<void>, full?: string) => void; onPay: (row: Job) => void; onOpen: (row: Job) => void }) {
   const where = row.status === "in_bay" && row.bayName ? row.bayName : row.slotLabel;
-  const pay = row.paid ? "Paid" : row.kind === "booking" ? (row.booking?.source === "online_link" ? "Booked from your QR" : "Booked on River Mobile") : "Pay at the shop";
+  const river = row.booking?.riverPayment?.status;
+  const pay = river === "paid" ? "Paid via River Mobile" : river === "refunded" ? "Refunded on River Mobile" : row.paid ? "Paid" : row.kind === "booking" ? (row.booking?.source === "online_link" ? "Booked from your QR" : "Booked on River Mobile") : "Pay at the shop";
   return (
     <li className="rounded-card bg-surface py-3 pl-3 pr-3.5 shadow-card">
       <div className="flex items-center gap-3">
