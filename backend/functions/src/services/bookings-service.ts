@@ -80,8 +80,20 @@ export async function transitionBooking(
  * code and the status, then marks the booking checked_in. On Paid shops it also
  * creates the queue item (daily number) and moves the booking to queued.
  */
+/** The customer's ticket shows just the 8-character code; staff may type it instead of scanning the QR. */
+const BARE_CODE = /^[A-Za-z0-9]{8}$/;
+
+/** Bare ticket code -> the same parsed shape, found among this shop's accepted bookings. */
+async function resolveBareCode(store: DocStore, businessId: string, raw: string) {
+  const code = raw.trim().toUpperCase();
+  const accepted = await store.list<Booking>(paths.bookings(businessId), { where: [["status", "==", "accepted"]], limit: 200 });
+  const hit = accepted.find((b) => safeEqualHex(b.verifyCodeHash, codeHash(b.id, code)));
+  if (!hit) throw unprocessable("We could not verify this booking. Check the code and that the booking was accepted.", "verification_failed");
+  return { businessId, bookingId: hit.id, code };
+}
+
 export async function verifyScan(store: DocStore, business: Doc<Business>, payload: string, actor: Actor, now: Date) {
-  const parsed = parseCheckInPayload(payload);
+  const parsed = BARE_CODE.test(payload.trim()) ? await resolveBareCode(store, business.id, payload) : parseCheckInPayload(payload);
   if (!parsed) throw unprocessable("This QR code is not a Mycarwash booking.", "invalid_qr");
   if (parsed.businessId !== business.id) throw unprocessable("This booking is for a different shop.", "wrong_shop");
 

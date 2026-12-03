@@ -123,6 +123,11 @@ Results: `200` with `{ booking, queueItem }`; `422 invalid_qr`, `422 wrong_shop`
 `409 already_processed`. Partner shops go to `checked_in`; Paid shops also get a
 queue item with the day's next number and the booking moves to `queued`.
 
+Staff can also type the customer's bare 8-character ticket code (shown under the QR on the
+ticket) instead of scanning: `{ "payload": "7KQ2M9XD" }`. It is matched, case-insensitively,
+against this shop's **accepted** bookings only (so another shop's code never verifies), then
+follows the same rules; no match is `422 verification_failed`.
+
 ## River Mobile API (`/v1`, `mycarwashPublicApiDev` / `mycarwashPublicApiProd`)
 
 Server to server only: River Mobile's app talks to the **River Bridge** (River

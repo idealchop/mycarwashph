@@ -72,10 +72,25 @@ export const serviceSchema = z.object({
   active: z.boolean().default(true),
   listedOnRiverMobile: z.boolean().default(false),
 });
-export const updateServiceSchema = serviceSchema.extend({ category: z.enum(SERVICE_CATEGORIES) }).partial().strict();
+/**
+ * PATCH body: every field optional and WITHOUT defaults. (Deriving this from serviceSchema.partial() kept
+ * the create defaults, so a PATCH of just { active: false } also wiped prices and reset the other flags.)
+ */
+export const updateServiceSchema = z
+  .object({
+    name: name.optional(),
+    durationMins: z.number().int().min(5).max(600).optional(),
+    category: z.enum(SERVICE_CATEGORIES).optional(),
+    icon: z.enum(SERVICE_ICONS).nullable().optional(),
+    pricesBySize: z.partialRecord(vehicleSize, centavos.nullable()).optional(),
+    active: z.boolean().optional(),
+    listedOnRiverMobile: z.boolean().optional(),
+  })
+  .strict();
 
 export const baySchema = z.object({ name, active: z.boolean().default(true), sortOrder: z.number().int().min(0).default(0) });
-export const updateBaySchema = baySchema.partial().strict();
+/** PATCH body without create defaults (a bare { active } must not reset sortOrder). */
+export const updateBaySchema = z.object({ name: name.optional(), active: z.boolean().optional(), sortOrder: z.number().int().min(0).optional() }).strict();
 
 export const customerSchema = z.object({
   name,
@@ -84,8 +99,8 @@ export const customerSchema = z.object({
 });
 
 export const verifyScanSchema = z.object({
-  /** Raw QR payload from River Mobile: MCW1.<businessId>.<bookingId>.<code> */
-  payload: z.string().trim().min(10).max(200),
+  /** Raw QR payload from River Mobile (MCW1.<businessId>.<bookingId>.<code>), or just the customer's 8-character ticket code typed by hand. */
+  payload: z.string().trim().min(8).max(200),
 });
 
 /** Walk-in: services picked from Settings > Services; the price is computed server-side. No plate number. */

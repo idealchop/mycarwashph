@@ -148,7 +148,7 @@ function ScanInner() {
       </div>
       <form onSubmit={submit} className="mt-auto flex flex-col gap-3 px-4 pb-10 pt-6">
         {signedIn && !shop ? <p className="text-[13.5px] font-semibold">Set up your shop in Settings before scanning bookings.</p> : null}
-        <Input label="Or type the code" placeholder="MCW1.…" value={payload} onChange={(e) => setPayload(e.target.value)} error={error ?? undefined} autoCapitalize="characters" />
+        <Input label="Or type the code" placeholder="Ticket code, e.g. K7P2M9QX" value={payload} onChange={(e) => setPayload(e.target.value)} error={error ?? undefined} autoCapitalize="characters" />
         <Button type="submit" data-auth="action" fullWidth disabled={busy || !payload.trim() || (signedIn && !shop)}>{busy ? "Checking…" : "Verify booking"}</Button>
       </form>
     </Screen>
