@@ -2,7 +2,7 @@ import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createPublicApp } from "../src/app.js";
 import { AUTH_LEAK_PATTERN, signRequest, type AuthAudit } from "../src/river/bridge-kit/index.js";
-import { PROD_AUDIENCE } from "../src/river/config.js";
+import { DEV_AUDIENCE, PROD_AUDIENCE, riverEnvFor } from "../src/river/config.js";
 import { addMember, auth, makeApps } from "./helpers.js";
 import { BRIDGE_EMAIL, bridgeToken, KEY_V2, OTHER_EMAIL, riverCall, riverConfig, SECRET_V1, SECRET_V2 } from "./river-helpers.js";
 
@@ -251,5 +251,48 @@ describe("River Mobile /v1 API and Scan", () => {
       const res = await riverCall(ctx.publicApp, "POST", `/v1/bookings/${body.bookingId}/cancel`, { idem: "cancel-late-1", body: {} });
       expect(res.status).toBe(409);
     });
+  });
+});
+
+describe("River Mobile /v1 API: prod Bridge config", () => {
+  let ctx: ReturnType<typeof makeApps>;
+  beforeEach(() => {
+    ctx = makeApps();
+  });
+
+  it("accepts the prod App Hosting origin as aud and refuses the dev origin and the Cloud Run URL", async () => {
+    const prod = riverEnvFor("prod", { RIVER_PROD_BRIDGE_EMAILS: BRIDGE_EMAIL });
+    const app = createPublicApp({
+      ...ctx.deps,
+      river: {
+        ...riverConfig(ctx.deps.store),
+        audience: prod.audience,
+        allowedEmails: prod.allowedEmails,
+        secrets: [
+          { keyId: prod.requestKeyIds[0], secret: SECRET_V1 },
+          { keyId: prod.requestKeyIds[1], secret: SECRET_V2 },
+        ],
+      },
+    });
+    const call = (aud: string, keyId: string = prod.requestKeyIds[0], secret = SECRET_V1) =>
+      riverCall(app, "GET", "/v1/shops?lat=14.5995&lng=120.9842&radiusKm=50", { authorization: bridgeToken(aud), keyId, secret });
+
+    expect(prod.audience).toBe(PROD_AUDIENCE);
+    expect((await call(PROD_AUDIENCE)).status).toBe(200);
+    expect((await call(PROD_AUDIENCE, prod.requestKeyIds[1], SECRET_V2)).status).toBe(200);
+    expect((await call(DEV_AUDIENCE)).status).toBe(401);
+    expect((await call("https://mycarwashpublicapiprod-o4uz6gedqa-as.a.run.app")).status).toBe(401);
+    expect((await call(`${PROD_AUDIENCE}/v1`)).status).toBe(401);
+    expect((await call(PROD_AUDIENCE, "bridge-to-carwash-dev-v1")).status).toBe(401);
+  });
+
+  it("refuses every prod call while no Bridge email is allowlisted", async () => {
+    const prod = riverEnvFor("prod", {});
+    const app = createPublicApp({
+      ...ctx.deps,
+      river: { ...riverConfig(ctx.deps.store), audience: prod.audience, allowedEmails: prod.allowedEmails },
+    });
+    const res = await riverCall(app, "GET", "/v1/shops?lat=14.5995&lng=120.9842&radiusKm=50", { authorization: bridgeToken(PROD_AUDIENCE) });
+    expect(res.status).toBe(401);
   });
 });
