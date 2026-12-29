@@ -6,7 +6,7 @@ import { Icon3D, type IconName } from "@river-apps/icons";
  */
 export const CARWASH_ICONS = [
   "carwash", "foam", "pressure-washer", "vacuum", "wax", "tire-shine", "engine", "interior", "detailing",
-  "sedan", "suv", "motorcycle", "queue", "home", "ticket", "moments", "empty-queue",
+  "sedan", "suv", "motorcycle", "queue", "home", "ticket", "empty-queue", "settings", "billing", "bookings",
 ] as const;
 export type CarwashIcon = (typeof CARWASH_ICONS)[number];
 

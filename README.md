@@ -15,7 +15,7 @@ Web only: desktop and phone browsers, designed mobile-first. Shop density follow
 > River Mobile or any other River Apps product. River Mobile connects **only
 > through the versioned public API** (`/v1`, see [docs/api.md](docs/api.md)).
 
-Status: **Phase 1** (+ River Maps shop pin, shop photos, Plan & billing, Moments, Barbers.ph-style Home / Queue / Account) — queue/walk-in/pay UI, team invites,
+Status: **Phase 1** (+ River Maps shop pin, shop photos, Plan & billing, River Partner, E-wallet, Barbers.ph-style Home / Bays / Settings) — queue/walk-in/pay UI, team invites,
 `/v1` App Hosting proxy. Partner home still uses
 real bookings; Paid sales/target are live (no Sample data badges on those widgets).
 

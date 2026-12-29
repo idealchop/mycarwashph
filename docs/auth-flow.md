@@ -7,7 +7,7 @@
 - The app sends the user's Firebase ID token as `Authorization: Bearer <token>` on every `/api/*` call
   (`lib/api.ts`). The App Hosting proxy forwards it untouched and adds its own service ID token in
   `X-Serverless-Authorization` for Cloud Run IAM.
-- Guests can browse Home and Moments; actions open the sign-in sheet (`components/auth/auth-gate`).
+- Guests can browse Home; actions open the sign-in sheet (`components/auth/auth-gate`).
 - Phone code errors: `sendPhoneCode` logs the Firebase error code to the console (never the number) and
   `authErrorMessage` maps them. Firebase's `503 "Error code: 39"` (backendError) is its anti-abuse limit for a
   number or network after many tries: the sheet asks to wait about an hour or continue with Google. Checked
@@ -34,7 +34,7 @@ The tenant is **never** taken from client input alone:
    business loaded into the request context; every service call uses that context's id.
 4. Ids inside request bodies are checked against the same shop before use: service ids (pricing),
    bay ids (queue start), customer ids (walk-ins), queue item and booking ids (sales), the shop id inside
-   a check-in QR (`verifyScan`), photo paths (deletes) and the posting shop for Moments.
+   a check-in QR (`verifyScan`), and photo paths (deletes).
 
 Roles: `owner` (settings, services, bays, members, billing, companion, audit logs) and `staff`
 (queue, bookings, scan, sales). Plan checks (`requirePlan`) apply only when `PLAN_GATING_ENABLED=1`.

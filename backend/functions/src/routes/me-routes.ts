@@ -2,8 +2,8 @@ import { Router } from "express";
 import type { Deps } from "../deps.js";
 import { getUser } from "../middleware/context.js";
 import { validateBody } from "../middleware/validate.js";
-import { createBusinessSchema } from "../models/schemas.js";
-import { createBusiness, listMyBusinesses } from "../services/businesses-service.js";
+import { createBusinessSchema, riverPartnerToggleSchema } from "../models/schemas.js";
+import { createBusiness, getRiverPartnerState, listMyBusinesses, setRiverPartnerForOwner } from "../services/businesses-service.js";
 import { acceptInvite, getInvitePreview } from "../services/invites-service.js";
 
 /** Routes about the signed-in user (no business scope yet). */
@@ -32,6 +32,14 @@ export function meRoutes(deps: Deps) {
         billing: business.billing ?? null,
       })),
     });
+  });
+
+  r.get("/me/river-partner", async (_req, res) => {
+    res.json({ data: await getRiverPartnerState(deps.store, getUser(res).uid) });
+  });
+
+  r.post("/me/river-partner", validateBody(riverPartnerToggleSchema), async (req, res) => {
+    res.json({ data: await setRiverPartnerForOwner(deps.store, getUser(res).uid, req.body.enabled, deps.now()) });
   });
 
   r.get("/businesses", async (_req, res) => {

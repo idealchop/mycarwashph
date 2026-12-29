@@ -15,6 +15,8 @@ const ALLOW: [string, RegExp][] = [
   ["GET", /^\/?$/],
   ["GET", /^\/services$/],
   ["GET", /^\/bays$/],
+  ["GET", /^\/bays\/staff$/],
+  ["POST", /^\/bays\/[A-Za-z0-9_-]+\/toggle$/],
   ["GET", /^\/bookings$/],
   ["GET", /^\/bookings\/[A-Za-z0-9_-]+$/],
   ["POST", /^\/bookings\/[A-Za-z0-9_-]+\/[a-z_-]+$/],
@@ -24,6 +26,7 @@ const ALLOW: [string, RegExp][] = [
   ["POST", /^\/queue$/],
   ["PATCH", /^\/queue\/[A-Za-z0-9_-]+$/],
   ["POST", /^\/sales$/],
+  ["GET", /^\/staff\/me\/sales$/],
 ];
 
 export const STAFF_LINK_MEMBER = "staffLinkMember";

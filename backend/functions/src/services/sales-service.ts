@@ -8,6 +8,9 @@ import { paths } from "./paths.js";
 export interface RecordSaleInput {
   queueItemId?: string | null;
   bookingId?: string | null;
+  bayId?: string | null;
+  staffId?: string | null;
+  staffName?: string | null;
   amountCentavos: number;
   method: PaymentMethod;
   paymentRef?: string | null;
@@ -36,6 +39,9 @@ export async function recordSale(
   const sale: Sale = {
     queueItemId: input.queueItemId ?? null,
     bookingId: input.bookingId ?? null,
+    bayId: input.bayId ?? null,
+    staffId: input.staffId ?? null,
+    staffName: input.staffName ?? null,
     amountCentavos: input.amountCentavos,
     method: input.method,
     paymentRef: input.paymentRef ?? null,
@@ -59,11 +65,42 @@ export async function recordSale(
   return { ...sale, id };
 }
 
-export async function listSales(store: DocStore, businessId: string, opts?: { limit?: number }) {
-  return store.list<Sale>(paths.sales(businessId), {
+export async function listSales(
+  store: DocStore,
+  businessId: string,
+  opts?: { limit?: number; from?: string; to?: string; bayId?: string; staffId?: string },
+) {
+  const where: [string, "==" | "<" | ">=", unknown][] = [];
+  if (opts?.from) where.push(["paidAt", ">=", opts.from]);
+  if (opts?.to) where.push(["paidAt", "<", opts.to]);
+  const rows = await store.list<Sale>(paths.sales(businessId), {
+    ...(where.length ? { where } : {}),
     orderBy: { field: "paidAt", direction: "desc" },
-    limit: opts?.limit ?? 100,
+    limit: opts?.limit ?? 200,
   });
+  if (!opts?.bayId && !opts?.staffId) return rows;
+
+  const out: Doc<Sale>[] = [];
+  for (const s of rows) {
+    if (s.status === "void") continue;
+    if (opts.staffId && s.staffId === opts.staffId) {
+      out.push(s);
+      continue;
+    }
+    if (opts.bayId) {
+      if (s.bayId === opts.bayId) {
+        out.push(s);
+        continue;
+      }
+      if (!s.bayId && s.queueItemId) {
+        const q = await store.get<{ bayId?: string | null }>(paths.queueItem(businessId, s.queueItemId));
+        if (q?.bayId === opts.bayId) {
+          out.push(s);
+        }
+      }
+    }
+  }
+  return out;
 }
 
 export interface SalesSummary {
@@ -141,4 +178,85 @@ export async function getSale(store: DocStore, businessId: string, saleId: strin
   const sale = await store.get<Sale>(paths.sale(businessId, saleId));
   if (!sale) throw notFound("Sale not found.");
   return sale;
+}
+
+export interface StaffOwnSalesResult {
+  staffId: string;
+  range: "today" | "7d" | "30d";
+  date: string;
+  totalCentavos: number;
+  cars: number;
+  week: {
+    from: string;
+    to: string;
+    totalCentavos: number;
+    cars: number;
+    days: { date: string; dow: string; centavos: number; cars: number }[];
+  };
+  rows: Doc<Sale>[];
+}
+
+/**
+ * Staff-scoped sales view: returns ONLY recorded sales attributed to the given staffId
+ * (never full shop totals or other staff members' sales).
+ */
+export async function staffOwnSales(
+  store: DocStore,
+  businessId: string,
+  staffId: string,
+  opts: { date?: string; range?: "today" | "7d" | "30d" },
+  now: Date,
+): Promise<StaffOwnSalesResult> {
+  const date = opts.date && /^\d{8}$/.test(opts.date) ? opts.date : manilaDayKey(now);
+  const range = opts.range ?? "today";
+  const all = await store.list<Sale>(paths.sales(businessId), {
+    orderBy: { field: "paidAt", direction: "desc" },
+    limit: 500,
+  });
+  const mine = all.filter((s) => s.status === "recorded" && s.staffId === staffId);
+
+  const noon = new Date(`${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}T12:00:00+08:00`);
+  const dow = noon.getUTCDay();
+  const mondayMs = noon.getTime() - ((dow + 6) % 7) * 86_400_000;
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(mondayMs + i * 86_400_000);
+    const key = manilaDayKey(d);
+    const hit = mine.filter((s) => manilaDayKey(new Date(s.paidAt)) === key);
+    return {
+      date: key,
+      dow: DOW[d.getUTCDay()]!,
+      centavos: hit.reduce((sum, s) => sum + s.amountCentavos, 0),
+      cars: hit.length,
+    };
+  });
+  const week = {
+    from: days[0]!.date,
+    to: days[6]!.date,
+    totalCentavos: days.reduce((sum, d) => sum + d.centavos, 0),
+    cars: days.reduce((sum, d) => sum + d.cars, 0),
+    days,
+  };
+
+  let rows: Doc<Sale>[];
+  if (range === "today") {
+    rows = mine.filter((s) => manilaDayKey(new Date(s.paidAt)) === date);
+  } else {
+    const windowDays = range === "7d" ? 7 : 30;
+    const endKey = date;
+    const startKey = manilaDayKey(new Date(noon.getTime() - (windowDays - 1) * 86_400_000));
+    rows = mine.filter((s) => {
+      const k = manilaDayKey(new Date(s.paidAt));
+      return k >= startKey && k <= endKey;
+    });
+  }
+
+  return {
+    staffId,
+    range,
+    date,
+    totalCentavos: rows.reduce((sum, s) => sum + s.amountCentavos, 0),
+    cars: rows.length,
+    week,
+    rows,
+  };
 }

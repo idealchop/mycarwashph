@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronRight, Plus, ScanLine, User } from "lucide-react";
-import { Avatar, Badge, Button, Card, CardHeader, HeroBanner, ProgressRing, SearchInput, SectionHeader, StatCard, Topbar } from "@river-apps/ui";
+import { Avatar, Button, Card, CardHeader, HeroBanner, SearchInput, SectionHeader, StatCard, Topbar } from "@river-apps/ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -10,13 +10,13 @@ import { PageBack } from "@/components/shop/page-back";
 import { ShopSwitcher } from "@/components/shop/shop-switcher";
 import { HeroArt } from "./hero-art";
 import { CompanionCard } from "@/features/companion/companion-card";
-import { SalesChartCard, type SalesRow } from "@/features/sales/sales-chart";
 import { WeeklySalesCard } from "@/features/sales/weekly-sales-card";
 import { RiverIcon, iconSrc, type CarwashIcon } from "@/components/river-icon";
 import { useAuth } from "@/lib/auth";
 import { greeting as greetingFor, peso } from "@/lib/format";
 import { useShop } from "@/lib/shop-context";
-import { acceptJob, declineJob, figures, useToday, type Job } from "@/lib/today";
+import { figures, useToday, type Job } from "@/lib/today";
+import { ONLINE_BOOKING_GRID, OnlineBookingCard } from "@/components/bookings/online-booking-card";
 
 const linkCls = "text-[14px] font-bold underline decoration-grey-300 underline-offset-[3px]";
 const QR_SM = "relative size-8 rounded-pill p-0 after:absolute after:-inset-1.5 after:content-['']";
@@ -28,64 +28,41 @@ function shortPhone(phone: string) {
   return local.length > 7 ? `${local.slice(0, 4)}•••${local.slice(-3)}` : phone;
 }
 
-function BookingCard({ job, onAct }: { job: Job; onAct: (fn: () => Promise<void>) => void }) {
-  const { shop } = useShop();
-  return (
-    <article className="min-w-0 rounded-card bg-surface px-3.5 pb-3.5 pt-3 shadow-card">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <b className="block truncate text-[15.5px]">{job.who}</b>
-          <p className="mt-0.5 truncate text-[13px] font-medium text-muted">{job.serviceName} · {job.slotLabel}</p>
-        </div>
-        <span className="inline-flex h-[22px] items-center rounded-pill bg-ink px-2 text-[11.5px] font-bold text-on-ink">New</span>
-      </div>
-      <p className="mt-2 text-[13px] font-semibold text-muted">{job.price ? `${job.ref} · ${peso(job.price)}` : job.ref}</p>
-      <div className="mt-3 flex gap-2">
-        <Button size="sm" variant="secondary" className="flex-1" data-auth="action" onClick={() => shop && onAct(() => declineJob(shop.id, job))}>Decline</Button>
-        <Button size="sm" className="flex-1" data-auth="action" onClick={() => shop && onAct(() => acceptJob(shop.id, job))}>Accept</Button>
-      </div>
-    </article>
-  );
-}
-
-function Bookings({ rows, loading, max, onAct }: { rows: Job[]; loading: boolean; max: number; onAct: (fn: () => Promise<void>) => void }) {
-  const shown = rows.slice(0, max);
-  const more = rows.length - shown.length;
-  if (loading) {
+function Bookings({ rows, loading, max, shopId, onChanged, desktop = false }: {
+  rows: Job[]; loading: boolean; max: number; shopId?: string; onChanged: () => void; desktop?: boolean;
+}) {
+  if (loading && rows.length === 0) {
     return (
-      <div role="status" aria-label="Loading bookings" className="flex flex-col gap-2.5">
-        <span className="skeleton h-[68px] rounded-card" />
-        <span className="skeleton h-[68px] rounded-card" />
+      <div role="status" aria-label="Loading bookings" className="flex flex-col gap-3">
+        <span className="h-[116px] animate-pulse rounded-[22px] bg-grey-100" />
+        <span className="h-[116px] animate-pulse rounded-[22px] bg-grey-100" />
       </div>
     );
   }
+  const shown = rows.slice(0, max);
+  const more = rows.length - shown.length;
   return (
     <div className="flex flex-col gap-3">
       {shown.length === 0 ? (
-        <p className="rounded-card bg-grey-100 px-4 py-3 text-[13.5px] font-semibold text-muted">
+        <p className="rounded-[22px] border border-[#E7E5E1] bg-white px-4 py-6 text-center text-[14px] font-semibold text-muted">
           No bookings yet. When customers book you on River Mobile, they’ll show up here.
         </p>
       ) : (
-        <div className="grid grid-cols-2 items-start gap-3">
-          {shown.map((row) => <BookingCard key={row.id} job={row} onAct={onAct} />)}
+        <div className={desktop ? ONLINE_BOOKING_GRID : "grid grid-cols-1 gap-3"}>
+          {shown.map((row) => <OnlineBookingCard key={row.id} job={row} shopId={shopId} onChanged={onChanged} />)}
         </div>
       )}
-      {more > 0 ? <Link href="/queue?channel=online" className={`${linkCls} self-center py-2`}>See {more} more</Link> : null}
+      {more > 0 ? <Link href="/queue?channel=online" className="self-center py-2 text-[13.5px] font-bold text-ink hover:underline">See {more} more</Link> : null}
     </div>
   );
 }
 
-function hourSeries(byHour: { label: string; centavos: number }[] | undefined): SalesRow[] {
-  return (byHour ?? []).map((h) => ({ label: h.label, salesCentavos: h.centavos }));
-}
-
-/** Home mirrors Barbers.ph: greeting, today hero, three stats, sales by hour, bookings to accept. */
+/** Home mirrors Barbers.ph: greeting, today hero, three stats, bookings to accept. */
 export function HomeScreen() {
   const { user } = useAuth();
   const { shop, signedIn, loading } = useShop();
   const { requireAuth } = useAuthGate();
   const today = useToday(shop);
-  const [note, setNote] = useState("");
   const greeting = greetingFor();
   const fig = figures(today.jobs, today.summary);
   // Staff view (Barbers.ph): queue + walk-ins only, no sales totals, settings or billing.
@@ -101,14 +78,6 @@ export function HomeScreen() {
   const needsSetup = signedIn && !loading && !shop;
   const area = (shop?.location?.formattedAddress || shop?.address || "").split(",").slice(-2).join(",").trim();
   const dayLabel = new Date().toLocaleDateString("en-US", { timeZone: "Asia/Manila", weekday: "long", month: "short", day: "numeric" });
-  const dayTotal = fig.cars + fig.toAccept + fig.waiting + fig.inBay;
-  const pct = dayTotal ? Math.round((fig.cars / dayTotal) * 100) : 0;
-  const series = hourSeries(today.summary?.byHour);
-
-  const act = (fn: () => Promise<void>) => {
-    setNote("");
-    fn().then(() => today.reload(), (e: Error) => setNote(e.message));
-  };
 
   return (
     <>
@@ -169,18 +138,18 @@ export function HomeScreen() {
         {needsSetup ? <SetupCard className="mx-4 mt-3" /> : null}
         <CompanionCard className="mx-4 mt-3" />
         <HomeShortcuts className="mx-4 mt-3" />
-        <SalesChartCard className="mx-4 mt-3" series={series} sales={fig.sales} />
         </>}
         <SectionHeader className="px-5 pb-1 pt-4" title="Bookings to accept" aside={aside} />
-        {note ? <p className="mx-4 mb-2 text-[13px] font-semibold">{note}</p> : null}
-        <div className="mx-4"><Bookings rows={fresh} loading={!today.ready} max={4} onAct={act} /></div>
+        
+        <div className="mx-4"><Bookings rows={fresh} loading={!today.ready} max={4} shopId={shop?.id} onChanged={today.reload} /></div>
       </div>
 
       <div className="mx-auto hidden w-full max-w-[1120px] px-4 pb-6 pt-4 lg:block lg:px-[30px] lg:pt-6">
         <DesktopBar name={shopName} owner={owner} greeting={greeting} dayLabel={dayLabel} photoUrl={user?.photoURL ?? undefined} onSignIn={user || staff ? undefined : () => requireAuth()} />
         {needsSetup ? <SetupCard className="mt-5" /> : null}
-        <div className="mt-5 grid gap-5 xl:grid-cols-[1fr_286px]">
+        <div className="mt-5 grid gap-5">
           <HeroBanner
+            className="xl:min-h-[234px]"
             size="lg"
             eyebrow={`Today · ${dayLabel}`}
             title={`${todayTitle} · ${fig.cars} cars`}
@@ -195,26 +164,8 @@ export function HomeScreen() {
             }
             tone="black"
             illustration={<HeroArt className="w-full" fade={32} />}
-            illustrationClassName="inset-y-0 right-0 w-[64%]"
+            illustrationClassName="inset-y-0 right-0 w-[60%] max-w-[480px]"
           />
-          <StatCard
-            className="px-5 pb-4 pt-[18px]"
-            layout="title"
-            label="Today’s bays"
-            footer={
-              <>
-                <span className="flex flex-col leading-[1.2]">
-                  <b className="text-[17px] font-extrabold">{fig.cars} done</b>
-                  <small className="text-[12px] font-semibold text-muted">{peso(fig.sales) || "₱0"} in sales</small>
-                </span>
-                <Badge variant="soft">{fig.toAccept + fig.waiting} waiting</Badge>
-              </>
-            }
-          >
-            <div className="my-1.5 flex justify-center">
-              <ProgressRing value={pct} size={124} thickness={11.5} label={`${pct}%`} labelSize={23} ariaLabel={`${pct}% of today’s cars done`} />
-            </div>
-          </StatCard>
         </div>
         <div className="mt-5 grid grid-cols-3 gap-5">
           <Link href="/queue?tab=done" aria-label="Cars today" className="block min-w-0 rounded-card"><StatCard className="pb-3" label="Cars" value={String(fig.cars)} /></Link>
@@ -225,12 +176,11 @@ export function HomeScreen() {
         <WeeklySalesCard className="mt-5" summary={today.summary} unpaid={fig.unpaid} loading={signedIn && !today.ready} />
         <CompanionCard className="mt-5" />
         <HomeShortcuts className="mt-5" />
-        <SalesChartCard className="mt-5" series={series} sales={fig.sales} />
         </>}
         <Card padding="none" className="mt-5 px-[18px] pb-4 pt-4">
           <CardHeader className="mb-3" title="Bookings to accept" subtitle={aside} action={<Link href="/queue?channel=online" className={linkCls}>All bookings</Link>} />
-          {note ? <p className="mb-2 text-[13px] font-semibold">{note}</p> : null}
-          <Bookings rows={fresh} loading={!today.ready} max={4} onAct={act} />
+          
+          <Bookings rows={fresh} loading={!today.ready} max={6} desktop shopId={shop?.id} onChanged={today.reload} />
         </Card>
       </div>
     </>
@@ -279,7 +229,7 @@ function DesktopBar({ name, owner, greeting, dayLabel, photoUrl, onSignIn }: { n
 /** Shortcuts under the Companion card (Barbers.ph HomeShortcuts). */
 function HomeShortcuts({ className = "" }: { className?: string }) {
   const items: { href: string; icon: CarwashIcon; title: string; sub: string }[] = [
-    { href: "/settings/shops", icon: "home", title: "Manage shops", sub: "Locations, bays, QR" },
+    { href: "/settings/shops", icon: "home", title: "Manage shops", sub: "Locations, bays, staff" },
     { href: "/settings/services", icon: "carwash", title: "Services", sub: "Washes and prices" },
   ];
   return (

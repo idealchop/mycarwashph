@@ -48,8 +48,14 @@ const nextConfig: NextConfig = {
     return [
       ...home.map((source) => ({ source, destination: "/home", permanent: false })),
       { source: "/bookings", destination: "/history", permanent: false },
-      { source: "/community", destination: "/moments", permanent: false },
-      { source: "/community/:path*", destination: "/moments", permanent: false },
+      { source: "/moments", destination: "/home", permanent: false },
+      { source: "/moments/:path*", destination: "/home", permanent: false },
+      { source: "/community", destination: "/home", permanent: false },
+      { source: "/community/:path*", destination: "/home", permanent: false },
+      { source: "/queue/bays", destination: "/queue", permanent: false },
+      { source: "/settings/staff", destination: "/settings/shops#staff", permanent: false },
+      { source: "/settings/staff/:path*", destination: "/settings/shops#staff", permanent: false },
+      { source: "/qr", destination: "/account", permanent: false },
     ];
   },
   async headers() {

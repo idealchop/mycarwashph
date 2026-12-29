@@ -16,10 +16,17 @@ export type Plan = (typeof PLANS)[number];
  * "monthly" = Pro, "lifetime" = Lifetime (1–5 locations), "lifetime_5plus" = Lifetime (5+ locations).
  */
 export const PLAN_PRICING = {
-  monthly: { name: "Pro", centavos: 49_900, originalCentavos: 95_000, cadence: "month", locations: "1 shop" },
-  lifetime: { name: "Lifetime", centavos: 1_000_000, originalCentavos: 1_800_000, cadence: "one-time", locations: "1–5 locations" },
-  lifetime_5plus: { name: "Lifetime", centavos: 2_000_000, originalCentavos: 3_500_000, cadence: "one-time", locations: "5+ locations" },
+  monthly: { name: "Pro", centavos: 49_900, originalCentavos: 95_000, cadence: "month", locations: "per location" },
+  lifetime: { name: "Lifetime", centavos: 1_800_000, originalCentavos: 1_800_000, cadence: "one-time", locations: "1–10 locations" },
+  lifetime_5plus: { name: "Lifetime", centavos: 5_000_000, originalCentavos: 5_000_000, cadence: "one-time", locations: "20+ locations" },
 } as const;
+
+export const ONE_TIME_UNAVAILABLE_MESSAGE = "One-time plans are currently unavailable.";
+
+/** New purchases are paused for one-time plans. Existing shops keep their plan. */
+export function isPlanUnavailable(option: string | null | undefined): boolean {
+  return option === "lifetime" || option === "lifetime_5plus";
+}
 
 /** Back-compat aliases. */
 export const PARTNER_PRICING = {
@@ -83,6 +90,8 @@ export interface Business {
   riverGeo?: string | null;
   /** Set once the starter services were seeded or the backfill checked this shop. */
   starterServicesAt?: string | null;
+  /** Set once owner bays have been initialized for this location (so deleted bays stay deleted). */
+  baysSeededAt?: string | null;
   /** Partner availability: simple max bookings per slot. */
   bookingCapacity: { slotMins: number; maxBookingsPerSlot: number };
   /** Shop settings (Paid). dailyTargetCentavos null = not set. */
@@ -110,6 +119,7 @@ export interface Member {
   role: Role;
   status: "active" | "removed";
   displayName: string | null;
+  photoUrl?: string | null;
   phoneE164: string | null;
   email: string | null;
   invitedBy: string | null;
@@ -149,6 +159,13 @@ export interface Bay {
   name: string;
   active: boolean;
   sortOrder: number;
+  /** Assigned staff identifier ("link:<linkId>" or "member:<uid>"). */
+  staffId?: string | null;
+  notes?: string | null;
+  /** True while a vehicle/customer is occupying this bay. */
+  hasCustomer?: boolean;
+  /** ISO timestamp when the current vehicle was marked active in this bay. */
+  occupiedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -264,6 +281,9 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 export interface Sale {
   queueItemId: string | null;
   bookingId: string | null;
+  bayId?: string | null;
+  staffId?: string | null;
+  staffName?: string | null;
   amountCentavos: number;
   method: PaymentMethod;
   /** Staff-entered reference (GCash/Maya ref, or future PSP id). */
@@ -329,4 +349,29 @@ export interface ApiBookingIndex {
   clientId: string;
   customerRef: string;
   createdAt: string;
+}
+
+export const WALLET_METHODS = ["GCash", "Maya", "Bank transfer"] as const;
+export type WalletMethod = (typeof WALLET_METHODS)[number];
+export type WalletTransactionType = "load" | "withdraw";
+export type WalletTransactionStatus = "pending" | "completed" | "cancelled";
+
+export interface WalletTransaction {
+  id: string;
+  type: WalletTransactionType;
+  amountCentavos: number;
+  method: WalletMethod;
+  status: WalletTransactionStatus;
+  accountName?: string | null;
+  accountLast4?: string | null;
+  bankName?: string | null;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+/** businesses/{businessId}/e_wallet/state — server-only per-location E-wallet. */
+export interface EWalletState {
+  balanceCentavos: number;
+  transactions: WalletTransaction[];
+  updatedAt: string;
 }

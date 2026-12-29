@@ -1,28 +1,79 @@
 "use client";
-
 import { Button, Input } from "@river-apps/ui";
 import { Check } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { LoadingBlock, ShopPage } from "@/components/shop/page";
+import { PageBack } from "@/components/shop/page-back";
+import { LoadingBlock } from "@/components/shop/page";
 import { api, type BillingPaymentMethod, type BusinessBilling, type MeResponse, type PartnerBillingOption } from "@/lib/api";
-import { PLAN_TIERS, pesoFromCentavos, planLabel, tierFor, tierLabel } from "@/lib/pricing";
+import { isPlanUnavailable, ONE_TIME_UNAVAILABLE_MESSAGE, pesoFromCentavos, PLAN_TIERS, planLabel, tierFor, tierLabel } from "@/lib/pricing";
 import { useShop } from "@/lib/shop-context";
 import { useLoad } from "@/lib/use-load";
 
 type Shop = MeResponse["businesses"][number];
+type PlanCardId = "partner" | PartnerBillingOption;
+
+const DISPLAY: Record<PlanCardId, { eyebrow: string; summary: string; cadence: string; features: string[] }> = {
+  partner: {
+    eyebrow: "Starter",
+    summary: "Everything you need to start taking River Mobile bookings.",
+    cadence: "for 1 location",
+    features: [
+      "River Mobile App bookings & Scan to verify",
+      "10 walk-ins per day (Manila time)",
+      "Bay board & service menu",
+      "1 shop location",
+    ],
+  },
+  monthly: {
+    eyebrow: "Most popular",
+    summary: "Full shop management for busy car wash teams.",
+    cadence: "/ month per location",
+    features: [
+      "Unlimited walk-ins & River Mobile bookings",
+      "Shop QR booking page & staff links",
+      "Wash bays, staff photos & per-bay sales",
+      "Weekly sales, expenses & E-wallet access",
+    ],
+  },
+  lifetime: {
+    eyebrow: "One-time",
+    summary: "Pay once for up to 10 car wash locations.",
+    cadence: "one-time",
+    features: [
+      "Every Pro feature included",
+      "Up to 10 shop locations",
+      "Unlimited walk-ins & staff links",
+      "One-time payment, no monthly renewal",
+    ],
+  },
+  lifetime_5plus: {
+    eyebrow: "Enterprise",
+    summary: "Pay once for 20 or more locations with no cap.",
+    cadence: "one-time",
+    features: [
+      "Every Pro feature included",
+      "20+ locations with no upper limit",
+      "Unlimited walk-ins & staff links",
+      "One-time payment, no monthly renewal",
+    ],
+  },
+};
 
 export default function BillingPage() {
+  const { shop, loading } = useShop();
   return (
-    <ShopPage
-      title="Plan & billing"
-      back="/account"
-      icon="coin"
-      emptyExtra={<PublicTiers />}
-      empty={{ title: "Plans for every car wash", description: "Start on Partner. Go Pro for ₱499/month or Lifetime from ₱10,000 one-time. Set up your shop to choose." }}
-    >
-      {(s) => <Billing shop={s} />}
-    </ShopPage>
+    <div className="mx-auto w-full max-w-[402px] px-4 pb-12 pt-4 sm:max-w-[640px] lg:max-w-[960px] lg:px-[30px] lg:pt-6">
+      <header className="mb-6 flex items-center gap-1 border-b border-line pb-4">
+        <PageBack fallback="/account" />
+        <div className="min-w-0">
+          <h1 className="text-[28px] font-extrabold leading-[1.15] tracking-[-0.03em]">Plan &amp; billing</h1>
+          <p className="mt-1 text-[14px] font-medium text-muted">Partner is where every shop starts. Pro adds every feature.</p>
+        </div>
+      </header>
+
+      {loading ? <LoadingBlock /> : shop ? <Billing shop={shop} /> : <PublicTiers />}
+    </div>
   );
 }
 
@@ -54,6 +105,10 @@ function Billing({ shop }: { shop: Shop }) {
   }
 
   async function selectOption(option: PartnerBillingOption) {
+    if (isPlanUnavailable(option)) {
+      setMsg(ONE_TIME_UNAVAILABLE_MESSAGE);
+      return;
+    }
     await run(`Selected ${tierLabel(option)}.`, async () => {
       await api(`/businesses/${shop.id}/billing/select`, { method: "POST", body: { partnerOption: option } });
     });
@@ -72,35 +127,46 @@ function Billing({ shop }: { shop: Shop }) {
   if (!data) return <LoadingBlock />;
   const current: PlanCardId = shop.plan === "partner" ? "partner" : (billing?.partnerOption ?? "monthly");
   const owner = shop.role === "owner";
+
   return (
     <>
-      <p className="mt-4 text-[14px] font-medium text-muted">
-        You’re on <b className="text-ink">{planLabel(shop.plan, billing?.partnerOption)}</b>
-        {shop.planStatus ? ` · ${shop.planStatus}` : ""}. Partner is where every shop starts. Pro and Lifetime add every feature.
-      </p>
-      {msg ? <p className="mt-3 rounded-[18px] bg-grey-100 px-4 py-3 text-[13.5px] font-semibold" role="status">{msg}</p> : null}
-      <PlanList
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-[18px] border border-[#E7E5E1] bg-white px-4 py-3 text-[13.5px] font-semibold text-[#57534E]">
+        <span>
+          You’re on <b className="text-ink">{planLabel(shop.plan, billing?.partnerOption)}</b>
+          {shop.planStatus ? ` · ${shop.planStatus}` : ""}
+        </span>
+        {billing?.lastPayment ? (
+          <span className="text-[12.5px] text-muted">
+            Last payment: {pesoFromCentavos(billing.lastPayment.amountCentavos)} via {billing.lastPayment.method}
+            {billing.status ? ` · ${billing.status}` : ""}
+          </span>
+        ) : null}
+      </div>
+
+      {msg ? <p role="status" className="mb-4 rounded-[14px] bg-[#F4F4F2] px-4 py-2.5 text-[13.5px] font-semibold text-ink">{msg}</p> : null}
+
+      <PlanGrid
         current={current}
         chosen={shop.plan === "partner" ? (billing?.partnerOption ?? null) : null}
         disabled={busy || !owner}
         onPick={shop.plan === "partner" ? (id) => void selectOption(id) : undefined}
       />
 
-      {shop.plan === "partner" && owner && billing?.partnerOption ? (
-        <section className="mt-5 rounded-card border border-dashed border-grey-200 p-5">
-          <b className="text-[14px]">Record a payment</b>
-          <p className="mt-1 text-[13px] font-medium text-muted">
-            Pay via GCash, Maya, or bank, then enter the reference. Amount due:{" "}
-            <b>{pesoFromCentavos(tierFor(billing.partnerOption).centavos)} for {tierLabel(billing.partnerOption)}</b>.
-            Status becomes <b>pending</b> until River Apps confirms (no live PSP charge yet).
+      {shop.plan === "partner" && owner && billing?.partnerOption && !isPlanUnavailable(billing.partnerOption) ? (
+        <section className="mt-6 rounded-[22px] border border-[#E7E5E1] bg-white p-5 shadow-[0_1px_1px_rgba(28,25,23,0.03),0_2px_4px_-1px_rgba(28,25,23,0.04)] sm:p-6">
+          <b className="block text-[17px] font-extrabold text-ink">Record a payment</b>
+          <p className="mt-1 text-[13.5px] font-medium text-muted">
+            Pay via GCash, Maya, or bank transfer, then enter the reference. Amount due:{" "}
+            <b className="text-ink">{pesoFromCentavos(tierFor(billing.partnerOption).centavos)} for {tierLabel(billing.partnerOption)}</b>.
+            Status becomes <b className="text-ink">pending</b> until River Apps confirms.
           </p>
-          <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
-            <label className="text-[13px] font-bold">
-              Method
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end">
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[13px] font-bold text-ink">Method</span>
               <select
-                className="mt-1 w-full rounded-xl border border-grey-200 px-3 py-2.5 text-[16px]"
                 value={payMethod}
                 onChange={(e) => setPayMethod(e.target.value as BillingPaymentMethod)}
+                className="h-11 rounded-[14px] border border-[#E7E5E1] bg-white px-3.5 text-[15px] font-semibold text-ink"
               >
                 <option value="gcash">GCash</option>
                 <option value="maya">Maya</option>
@@ -109,93 +175,140 @@ function Billing({ shop }: { shop: Shop }) {
               </select>
             </label>
             <Input label="Payment reference" value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="Ref / receipt #" />
-            <Button className="self-end" disabled={busy} onClick={() => void confirmPay()}>
-              Confirm paid
-            </Button>
+            <Button disabled={busy} onClick={() => void confirmPay()} fullWidth>Confirm paid</Button>
           </div>
         </section>
-      ) : null}
-
-      {billing?.lastPayment ? (
-        <p className="mt-3 text-[13px] font-medium text-muted">
-          Last payment: {pesoFromCentavos(billing.lastPayment.amountCentavos)} via {billing.lastPayment.method}
-          {billing.lastPayment.paymentRef ? ` · ${billing.lastPayment.paymentRef}` : ""}
-          {billing.status ? ` · ${billing.status}` : ""}
-        </p>
       ) : null}
     </>
   );
 }
 
-type PlanCardId = "partner" | PartnerBillingOption;
-
-/** Partner (entry tier, never "free") first, then Pro and Lifetime with the old price struck (Barbers.ph billing list). */
-const PARTNER_DETAIL = "River Mobile bookings, Scan, the queue and Moments, for 1 shop. Walk-ins: 10/day.";
-
-function PlanList({ current, chosen, disabled, onPick }: { current: PlanCardId | null; chosen: PartnerBillingOption | null; disabled?: boolean; onPick?: (id: PartnerBillingOption) => void }) {
-  return (
-    <div className="mt-4 grid gap-3 lg:grid-cols-2">
-      <PlanCard title="Partner" sub="Entry plan · 1 shop" detail={PARTNER_DETAIL} current={current === "partner"} />
-      {PLAN_TIERS.map((t) => (
-        <PlanCard
-          key={t.id}
-          title={t.cadence === "month" ? t.name : `${t.name} · ${t.locations}`}
-          sub={t.cadence === "month" ? "per month" : "one-time"}
-          detail={t.blurb}
-          was={pesoFromCentavos(t.originalCentavos)}
-          price={pesoFromCentavos(t.centavos)}
-          current={current === t.id}
-          chosen={chosen === t.id}
-          disabled={disabled}
-          onPick={onPick ? () => onPick(t.id) : undefined}
-        />
-      ))}
-    </div>
-  );
-}
-
-function PlanCard({ title, sub, detail, was, price, current, chosen, disabled, onPick }: {
-  title: string; sub: string; detail: string; was?: string; price?: string; current?: boolean; chosen?: boolean; disabled?: boolean; onPick?: () => void;
+function PlanGrid({
+  current,
+  chosen,
+  disabled,
+  onPick,
+}: {
+  current: PlanCardId | null;
+  chosen: PartnerBillingOption | null;
+  disabled?: boolean;
+  onPick?: (id: PartnerBillingOption) => void;
 }) {
+  const cards: { id: PlanCardId; title: string; price?: string; was?: string }[] = [
+    { id: "partner", title: "Partner" },
+    ...PLAN_TIERS.map((t) => ({
+      id: t.id as PlanCardId,
+      title: t.cadence === "month" ? t.name : `${t.name} · ${t.locations}`,
+      price: pesoFromCentavos(t.centavos),
+      was: t.originalCentavos && t.originalCentavos > t.centavos ? pesoFromCentavos(t.originalCentavos) : undefined,
+    })),
+  ];
+
   return (
-    <article
-      aria-current={current ? "true" : undefined}
-      className={`rounded-card px-4 py-4 shadow-card ${current ? "bg-surface ring-2 ring-inset ring-ink" : "bg-surface"}`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <span className="flex flex-wrap items-center gap-2">
-            <b className="text-[16px]">{title}</b>
-            {current ? <span className="inline-flex h-[22px] items-center rounded-pill bg-ink px-2 text-[11.5px] font-bold text-on-ink">You’re here</span> : null}
-          </span>
-          <p className="mt-0.5 text-[12.5px] font-semibold text-muted">{sub}</p>
-          <p className="mt-1.5 text-[14px] font-medium text-ink-2">{detail}</p>
-        </div>
-        {price ? (
-          <span className="flex flex-none flex-col items-end whitespace-nowrap">
-            {was ? <s className="text-[13px] font-semibold text-muted" aria-label={`Was ${was}`}>{was}</s> : null}
-            <b className="text-[18px] font-extrabold">{price}</b>
-          </span>
-        ) : null}
-      </div>
-      {current ? (
-        <Button className="mt-3" size="sm" variant="secondary" leadingIcon={<Check size={16} />} disabled>Current plan</Button>
-      ) : onPick ? (
-        <Button data-auth="action" className="mt-3" size="sm" variant={chosen ? "secondary" : "primary"} leadingIcon={chosen ? <Check size={16} /> : undefined} disabled={disabled} onClick={onPick}>
-          {chosen ? "Chosen · record payment below" : "Choose this plan"}
-        </Button>
-      ) : null}
-    </article>
+    <ul aria-label="Plans" className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:gap-5">
+      {cards.map((c) => {
+        const on = current === c.id;
+        const unavailable = !on && isPlanUnavailable(c.id);
+        const d = DISPLAY[c.id];
+        const isChosen = c.id !== "partner" && chosen === c.id;
+
+        return (
+          <li
+            key={c.id}
+            aria-current={on ? "true" : undefined}
+            className={
+              "flex h-full min-w-0 flex-col rounded-[22px] border bg-white p-5 text-ink transition-[border-color,box-shadow] duration-200 sm:p-6 " +
+              (on
+                ? "border-[#059669] shadow-[0_1px_2px_rgba(6,78,59,0.08),0_0_0_4px_rgba(16,185,129,0.10),0_12px_28px_-12px_rgba(5,150,105,0.32),0_28px_48px_-28px_rgba(5,150,105,0.30)]"
+                : unavailable
+                  ? "!border-[#E7E5E1] !bg-[#F7F7F6] !text-[#787570] shadow-none [&_b]:text-[#787570] [&_li]:opacity-75"
+                  : "border-[#E7E5E1] shadow-[0_1px_1px_rgba(28,25,23,0.03),0_2px_4px_-1px_rgba(28,25,23,0.04),0_12px_24px_-12px_rgba(28,25,23,0.12),0_24px_40px_-24px_rgba(28,25,23,0.12)]")
+            }
+          >
+            <div className="flex items-start justify-between gap-2">
+              <h2 className="text-[19px] font-extrabold tracking-[-0.02em]">{c.title}</h2>
+              {on ? (
+                <span className="inline-flex flex-none items-center gap-1.5 rounded-full border border-[#CDEBD9] bg-[#F0FBF5] px-2.5 py-0.5 text-[11.5px] font-bold text-[#047857]">
+                  <span className="size-1.5 rounded-full bg-[#059669]" aria-hidden /> Current plan
+                </span>
+              ) : unavailable ? (
+                <span className="inline-flex flex-none items-center rounded-full border border-[#E7E5E1] bg-[#EFEEEB] px-2.5 py-0.5 text-[11.5px] font-bold text-[#787570]">
+                  Unavailable
+                </span>
+              ) : (
+                <span className="inline-flex flex-none items-center rounded-full border border-[#E7E5E1] bg-[#FAFAF9] px-2.5 py-0.5 text-[11.5px] font-bold text-[#57534E]">
+                  {d.eyebrow}
+                </span>
+              )}
+            </div>
+
+            <p className="mt-1.5 text-[13.5px] font-medium text-muted">{d.summary}</p>
+
+            <div className="mt-4 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              {c.id === "partner" ? (
+                <>
+                  <b className="text-[28px] font-extrabold tracking-[-0.03em]">Entry plan</b>
+                  <span className="text-[13.5px] font-semibold text-muted">{d.cadence}</span>
+                </>
+              ) : (
+                <>
+                  <b className="text-[32px] font-extrabold tabular-nums tracking-[-0.03em]">{c.price}</b>
+                  <span className="text-[13.5px] font-semibold text-muted">{d.cadence}</span>
+                  {c.was ? <s className="text-[14px] font-semibold text-muted/70" aria-label={`Was ${c.was}`}>{c.was}</s> : null}
+                </>
+              )}
+            </div>
+
+            <ul className="mt-5 space-y-2.5 border-t border-[#F0EFEA] pt-4 text-[13.5px] font-medium" aria-label={`${c.title} includes`}>
+              {d.features.map((f) => (
+                <li key={f} className="flex items-start gap-2.5">
+                  <span className={`mt-0.5 inline-flex size-4 flex-none items-center justify-center rounded-full ${unavailable ? "bg-[#E7E5E1] text-[#787570]" : "bg-[#F0FBF5] text-[#059669]"}`} aria-hidden>
+                    <Check size={11} strokeWidth={2.5} />
+                  </span>
+                  <span>{f}</span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="mt-auto pt-6">
+              {on ? (
+                <Button fullWidth variant="secondary" leadingIcon={<Check size={16} />} disabled>
+                  Current plan
+                </Button>
+              ) : unavailable ? (
+                <Button fullWidth variant="secondary" disabled>
+                  Unavailable
+                </Button>
+              ) : c.id !== "partner" && onPick ? (
+                <Button
+                  fullWidth
+                  data-auth="action"
+                  variant={isChosen ? "secondary" : "primary"}
+                  leadingIcon={isChosen ? <Check size={16} /> : undefined}
+                  disabled={disabled}
+                  onClick={() => onPick(c.id as PartnerBillingOption)}
+                >
+                  {isChosen ? "Chosen · record payment below" : `Get ${c.title}`}
+                </Button>
+              ) : (
+                <p className="py-2 text-center text-[13px] font-semibold text-muted">Entry plan for every shop</p>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
 function PublicTiers() {
   const router = useRouter();
   return (
-    <section className="mt-6">
-      <b className="text-[15px]">Plans</b>
-      <p className="mt-1 text-[13px] font-medium text-muted">Every shop starts on <b>Partner</b>. Set up your shop to choose Pro or Lifetime.</p>
-      <PlanList current={null} chosen={null} onPick={() => router.push("/settings/edit")} />
+    <section>
+      <p className="mb-5 text-[14px] font-semibold text-muted">
+        Every shop starts on <b className="text-ink">Partner</b>. Set up your shop to upgrade to Pro.
+      </p>
+      <PlanGrid current={null} chosen={null} onPick={() => router.push("/settings/edit")} />
     </section>
   );
 }

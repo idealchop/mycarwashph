@@ -69,3 +69,27 @@ body {
     font-size: max(16px, 1em) !important;
   }
 }
+
+/* Live "wash in progress" hero (ported from Barbers.ph): battery-light CSS gradient, off under prefers-reduced-motion. */
+.live-hero { background: #0a0a0a; }
+.live-hero::before, .live-hero::after { content: ""; position: absolute; pointer-events: none; z-index: 0; }
+.live-hero::before {
+  inset: -60% -60%;
+  background: radial-gradient(40% 45% at 30% 40%, rgba(27, 107, 99, 0.85), transparent 70%),
+              radial-gradient(35% 40% at 70% 65%, rgba(176, 92, 28, 0.7), transparent 70%);
+  animation: live-hero-drift 18s ease-in-out infinite alternate;
+  will-change: transform;
+}
+.live-hero::after {
+  inset: 0; border-radius: inherit;
+  box-shadow: inset 0 0 0 2px rgba(94, 234, 212, 0.45), inset 0 0 28px rgba(94, 234, 212, 0.18);
+  animation: live-hero-glow 4s ease-in-out infinite;
+  will-change: opacity;
+}
+.live-hero-screen::after { display: none; }
+@keyframes live-hero-drift { from { transform: translate3d(-8%, -4%, 0) rotate(0deg); } to { transform: translate3d(8%, 5%, 0) rotate(8deg); } }
+@keyframes live-hero-glow { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .live-hero::before, .live-hero::after { animation: none; }
+  .live-hero::after { opacity: 0.6; }
+}

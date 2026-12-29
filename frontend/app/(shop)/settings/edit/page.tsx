@@ -42,7 +42,7 @@ function EditForm({ profile, canEdit }: { profile: (BusinessProfile & { hours?: 
   const [hours, setHours] = useState(profile?.hours ?? "");
   const [address, setAddress] = useState(profile?.address ?? "");
   const [location, setLocation] = useState<ShopLocation | null>(profile?.location ?? null);
-  const [listed, setListed] = useState(profile?.riverMobile?.listed ?? true);
+  const listed = profile?.riverMobile?.listed ?? false;
   const [logoUrl, setLogoUrl] = useState<string | null>(profile?.logoUrl ?? null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -129,10 +129,13 @@ function EditForm({ profile, canEdit }: { profile: (BusinessProfile & { hours?: 
             setLocation(loc);
           }}
         />
-        <label className="flex items-center gap-2 text-[14px] font-semibold">
-          <input type="checkbox" checked={listed} disabled={!canEdit || busy} onChange={(e) => setListed(e.target.checked)} />
-          List on River Mobile
-        </label>
+        <div className="flex items-center justify-between gap-3 rounded-[14px] border border-[#E7E5E1] bg-[#FAFAF9] px-3.5 py-3 text-[13.5px]">
+          <span>
+            <b className="block font-bold text-ink">River Mobile listing</b>
+            <span className="text-muted">{listed ? "On · managed in River Partner" : "Off · turn on in River Partner"}</span>
+          </span>
+          <a href="/settings/river-partner" className="font-bold text-ink hover:underline">Manage</a>
+        </div>
         {msg ? <p role="status" className="text-[14px] font-semibold">{msg}</p> : null}
         {canEdit ? (
           <Button type="submit" data-auth="action" fullWidth disabled={busy || !name.trim()}>

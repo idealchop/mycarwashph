@@ -136,6 +136,51 @@ export interface Bay {
   name: string;
   active: boolean;
   sortOrder: number;
+  staffId?: string | null;
+  notes?: string | null;
+  hasCustomer?: boolean;
+  occupiedAt?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+export interface BayStaffMember {
+  id: string;
+  kind: "link" | "member";
+  name: string;
+  role: "owner" | "staff";
+  photoUrl: string | null;
+}
+export interface RiverPartnerLocation {
+  id: string;
+  name: string;
+  address: string | null;
+  hasPin: boolean;
+  listed: boolean;
+}
+export interface RiverPartnerState {
+  enabled: boolean;
+  locations: RiverPartnerLocation[];
+}
+export type WalletMethod = "GCash" | "Maya" | "Bank transfer";
+export interface WalletTransaction {
+  id: string;
+  type: "load" | "withdraw";
+  amountCentavos: number;
+  method: WalletMethod;
+  status: "pending" | "completed" | "cancelled";
+  accountName?: string | null;
+  accountLast4?: string | null;
+  bankName?: string | null;
+  createdAt: string;
+  updatedAt?: string;
+}
+export interface EWalletView {
+  balanceCentavos: number;
+  availableCentavos: number;
+  pendingWithdrawCentavos: number;
+  pendingCount: number;
+  transactions: WalletTransaction[];
+  updatedAt: string;
 }
 export interface QueueItem {
   id: string;
@@ -170,6 +215,7 @@ export interface OrderLine {
 export type PaymentMethod = "cash" | "gcash" | "maya" | "other";
 
 export interface Sale {
+  vehicleSize?: string | null;
   id: string;
   amountCentavos: number;
   method: PaymentMethod;
@@ -242,3 +288,29 @@ export type FinanceWeek = {
   totals: { salesCentavos: number; cars: number; expensesCentavos: number; profitCentavos: number };
   expenses: Expense[];
 };
+
+export interface StaffLinkSession {
+  name: string;
+  uid: string;
+  linkId: string;
+  staffId: string;
+  photoUrl: string | null;
+  bay: { id: string; name: string; hasCustomer: boolean; occupiedAt: string | null } | null;
+  business: MeResponse["businesses"][number];
+}
+
+export interface StaffOwnSales {
+  staffId: string;
+  range: "today" | "7d" | "30d";
+  date: string;
+  totalCentavos: number;
+  cars: number;
+  week: {
+    from: string;
+    to: string;
+    totalCentavos: number;
+    cars: number;
+    days: { date: string; dow: string; centavos: number; cars: number }[];
+  };
+  rows: Sale[];
+}

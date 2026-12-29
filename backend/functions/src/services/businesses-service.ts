@@ -25,18 +25,22 @@ export async function createBusiness(
   input: CreateBusinessInput,
   now: Date,
 ): Promise<{ business: Doc<Business>; member: Doc<Member> }> {
+  const existingOwned = (await listMyBusinesses(store, user.uid)).filter((r) => r.role === "owner");
+  const inheritRiverPartner = existingOwned.some((r) => r.business.riverMobile?.listed === true);
   const businessId = store.newId();
   const at = now.toISOString();
+  const loc = input.location ?? null;
+  const riverMobile = { listed: inheritRiverPartner, listedAt: inheritRiverPartner ? at : null };
   const business: Business = {
     name: input.name,
     ownerUid: user.uid,
     plan: "partner",
     planStatus: "active",
     phoneE164: input.phoneE164 ?? user.phoneNumber ?? null,
-    address: input.address ?? input.location?.formattedAddress ?? null,
-    location: input.location ?? null,
-    riverMobile: { listed: false, listedAt: null },
-    riverGeo: null,
+    address: input.address ?? loc?.formattedAddress ?? null,
+    location: loc,
+    riverMobile,
+    riverGeo: riverGeoFor({ riverMobile, location: loc, deletedAt: null }),
     starterServicesAt: now.toISOString(),
     bookingCapacity: { slotMins: 60, maxBookingsPerSlot: 2 },
     settings: { dailyTargetCentavos: null },
@@ -153,4 +157,47 @@ export async function removeBusiness(store: DocStore, businessId: string, actorU
     for (const m of members) tx.update(paths.member(businessId, m.id), { status: "removed", updatedAt: at });
     await writeAudit(store, businessId, { actor: { type: "user", id: actorUid }, action: "business.remove", target: paths.business(businessId), meta: null }, now, tx);
   });
+}
+
+/** River Partner state across all shops the user owns (never shops where they are only staff). */
+export async function getRiverPartnerState(store: DocStore, uid: string) {
+  const mine = (await listMyBusinesses(store, uid)).filter((r) => r.role === "owner");
+  const locations = mine.map(({ business }) => ({
+    id: business.id,
+    name: business.name,
+    address: business.address ?? business.location?.formattedAddress ?? null,
+    hasPin: Boolean(business.location),
+    listed: business.riverMobile?.listed === true,
+  }));
+  return {
+    enabled: locations.some((l) => l.listed),
+    locations,
+  };
+}
+
+/** Toggles River Partner on/off across every shop this user owns (staff-only shops untouched). */
+export async function setRiverPartnerForOwner(store: DocStore, uid: string, enabled: boolean, now: Date) {
+  const mine = (await listMyBusinesses(store, uid)).filter((r) => r.role === "owner");
+  const at = now.toISOString();
+  for (const { business } of mine) {
+    const nextRiver = { listed: enabled, listedAt: enabled ? (business.riverMobile?.listedAt ?? at) : null };
+    const nextGeo = riverGeoFor({ ...business, riverMobile: nextRiver });
+    await store.update(paths.business(business.id), {
+      riverMobile: nextRiver,
+      riverGeo: nextGeo,
+      updatedAt: at,
+    });
+    await writeAudit(
+      store,
+      business.id,
+      {
+        actor: { type: "user", id: uid },
+        action: "river_partner.toggle",
+        target: paths.business(business.id),
+        meta: { enabled },
+      },
+      now,
+    );
+  }
+  return getRiverPartnerState(store, uid);
 }

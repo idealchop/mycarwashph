@@ -74,7 +74,7 @@ export function InstallPanel({ features }: { features: InstallFeature[] }) {
         )}
       </div>
       {!installed && (pwa.platform === "ios-safari" || pwa.platform === "ios-other") ? <IosSteps safari={pwa.platform === "ios-safari"} /> : null}
-      {showStaff ? <Button className="mt-3" fullWidth variant="secondary" href="/settings/staff" leadingIcon={<Users size={18} aria-hidden />}>Share to staff</Button> : null}
+      {showStaff ? <Button className="mt-3" fullWidth variant="secondary" href="/settings/shops#staff" leadingIcon={<Users size={18} aria-hidden />}>Share to staff</Button> : null}
       <button type="button" onClick={() => setRating(true)} className="mt-4 inline-flex min-h-11 items-center gap-1.5 text-[13.5px] font-bold text-muted hover:underline">
         <Star size={14} aria-hidden /> {fb.mine ? `You rated ${fb.mine.rating} ★ · Edit` : "Rate & send feedback"}
       </button>

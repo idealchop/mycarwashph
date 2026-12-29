@@ -8,7 +8,7 @@ import { createLinkBooking, linkTicket, publicShop } from "../services/link-book
 import { resolveStaffLink } from "../services/staff-links-service.js";
 import { notFound } from "../lib/errors.js";
 import { paths } from "../services/paths.js";
-import type { Business } from "../models/types.js";
+import type { Bay, Business } from "../models/types.js";
 
 const id = (v: unknown) => (typeof v === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : "_");
 
@@ -33,8 +33,23 @@ export function linkRoutes(deps: Deps) {
     if (!link) throw notFound("This staff link was reset or turned off. Ask the owner for the new link.");
     const b = await deps.store.get<Business>(paths.business(link.businessId));
     if (!b || b.deletedAt) throw notFound("This shop is no longer on Mycarwash.");
-    await deps.store.update(paths.staffLink(link.businessId, link.linkId), { lastUsedAt: deps.now().toISOString() });
-    res.json({ data: { name: link.name, uid: link.member.uid, business: { ...b, id: link.businessId, role: "staff" } } });
+    const staffId = `link:${link.linkId}`;
+    const [, bays] = await Promise.all([
+      deps.store.update(paths.staffLink(link.businessId, link.linkId), { lastUsedAt: deps.now().toISOString() }),
+      deps.store.list<Bay>(paths.bays(link.businessId), { orderBy: { field: "sortOrder" } }),
+    ]);
+    const bay = bays.find((item) => item.active && item.staffId === staffId) ?? null;
+    res.json({
+      data: {
+        name: link.name,
+        uid: link.member.uid,
+        linkId: link.linkId,
+        staffId,
+        photoUrl: link.photoUrl,
+        bay: bay ? { id: bay.id, name: bay.name, hasCustomer: Boolean(bay.hasCustomer), occupiedAt: bay.occupiedAt ?? null } : null,
+        business: { ...b, id: link.businessId, role: "staff" },
+      },
+    });
   });
   r.get("/public/shops/:shopId", async (req, res) => {
     res.json({ data: { ...(await publicShop(deps.store, id(req.params.shopId))), onlineCheckout } });

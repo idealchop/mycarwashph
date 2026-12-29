@@ -229,6 +229,44 @@
         "webp256": "256/empty-queue.webp",
         "webp128": "128/empty-queue.webp"
       }
+    },
+    {
+      "concept": "settings",
+      "group": "nav",
+      "aliases": [
+        "gear",
+        "preferences"
+      ],
+      "files": {
+        "webp256": "256/settings.webp",
+        "webp128": "128/settings.webp"
+      }
+    },
+    {
+      "concept": "billing",
+      "group": "commerce",
+      "aliases": [
+        "plan",
+        "subscription",
+        "pro"
+      ],
+      "files": {
+        "webp256": "256/billing.webp",
+        "webp128": "128/billing.webp"
+      }
+    },
+    {
+      "concept": "bookings",
+      "group": "nav",
+      "aliases": [
+        "calendar",
+        "appointments",
+        "schedule"
+      ],
+      "files": {
+        "webp256": "256/bookings.webp",
+        "webp128": "128/bookings.webp"
+      }
     }
   ]
 }

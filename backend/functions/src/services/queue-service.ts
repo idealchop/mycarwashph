@@ -116,7 +116,7 @@ export async function listQueue(store: DocStore, businessId: string, dayKey: str
 
 const NEXT: Record<QueueStatus, QueueStatus[]> = {
   queued: ["in_bay", "cancelled"],
-  in_bay: ["done"],
+  in_bay: ["done", "paid"],
   done: ["paid"],
   paid: ["closed"],
   closed: [],
@@ -174,6 +174,7 @@ export async function updateQueueItem(
     if (patch.status === "in_bay") update.startedAt = at;
     if (patch.status === "done") update.doneAt = at;
     if (patch.status === "paid") {
+      if (!item.doneAt) update.doneAt = at;
       update.paidAt = at;
       update.paymentMethod = patch.sale!.method;
     }
@@ -190,12 +191,17 @@ export async function updateQueueItem(
 
   let sale = null;
   if (patch.status === "paid" && patch.sale) {
+    const finalBayId = update.bayId !== undefined ? update.bayId : item.bayId;
+    const bayDoc = finalBayId ? await store.get<Bay>(paths.bay(businessId, finalBayId)) : null;
+    const actorStaffId = actorUid.startsWith("staff-link:") ? `link:${actorUid.slice("staff-link:".length)}` : null;
     sale = await recordSale(
       store,
       businessId,
       {
         queueItemId: id,
         bookingId: item.bookingId,
+        bayId: finalBayId ?? null,
+        staffId: actorStaffId ?? bayDoc?.staffId ?? null,
         amountCentavos: patch.sale.amountCentavos ?? update.totalCentavos ?? item.totalCentavos ?? 0,
         method: patch.sale.method,
         paymentRef: patch.sale.paymentRef,

@@ -16,7 +16,7 @@ Firebase client SDKs in the frontend (`frontend/lib/firebase.ts`):
 | Home, Queue, History, Order details (the Sales page was removed Nov 18, 2026; `/sales` redirects to Home) | API GET (`/businesses/:id/queue`, `/bookings`, `/sales`, `/sales/summary`, `/queue/:id`, `/bookings/:id`) |
 | Settings (shop, services, bays, members, billing) | API GET |
 | AI Companion | API GET `/businesses/:id/companion`, `/companion/messages` |
-| Moments | API GET `/moments` |
+| E-wallet & River Partner | API GET `/businesses/:id/e-wallet`, `/me/river-partner` |
 | Account / shop switcher | API GET `/me` |
 
 `firestore.rules` already allow members to read their shop's `services`, `bays`, `customers` and `queue`

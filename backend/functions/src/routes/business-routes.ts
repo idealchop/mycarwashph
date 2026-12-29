@@ -24,8 +24,12 @@ import {
   setPlanSchema,
   updateBaySchema,
   updateBusinessSchema,
+  staffPhotoSchema,
+  toggleBaySchema,
   updateServiceSchema,
   verifyScanSchema,
+  walletLoadSchema,
+  walletWithdrawSchema,
 } from "../models/schemas.js";
 import { BOOKING_STATUSES, type BookingStatus, type QueueItem } from "../models/types.js";
 import { listBookings, getBooking, publicBooking, transitionBooking, verifyScan } from "../services/bookings-service.js";
@@ -38,6 +42,8 @@ import {
 } from "../services/billing-service.js";
 import { removeBusiness, setPlan, updateBusiness } from "../services/businesses-service.js";
 import { createItem, listItems, updateItem } from "../services/catalog-service.js";
+import { createBay, deleteBay, listBays, listBayStaff, toggleBayCustomer, updateBay, updateBayStaffPhoto } from "../services/bays-service.js";
+import { cancelEWalletTransaction, getEWallet, requestEWalletLoad, requestEWalletWithdraw } from "../services/e-wallet-service.js";
 import { growthMetrics } from "../services/growth-service.js";
 import { createInvite, listInvites, revokeInvite } from "../services/invites-service.js";
 import { createStaffLink, listStaffLinks, resetStaffLink, revokeStaffLink } from "../services/staff-links-service.js";
@@ -46,7 +52,7 @@ import { listAlerts, markAlertRead } from "../services/notify-service.js";
 import { paths } from "../services/paths.js";
 import { ensureStarterServices } from "../services/starter-services.js";
 import { createQueueItem, listQueue, updateQueueItem, walkInAllowance } from "../services/queue-service.js";
-import { listSales, recordSale, salesSummary } from "../services/sales-service.js";
+import { listSales, recordSale, salesSummary, staffOwnSales } from "../services/sales-service.js";
 import { createExpense, deleteExpense, financeWeek } from "../services/expenses-service.js";
 
 const PHOTO_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
@@ -100,19 +106,19 @@ export function businessRoutes(deps: Deps) {
       res.status(201).json({ data: { url } });
     },
   );
-  // Moment photos: same upload as shop photos but not counted against the 6 listing photos.
+  // Staff photos (owner-only, stored under businesses/{id}/photos/ so public-read Storage rules apply).
   r.post(
-    "/moment-photos",
-    member,
-    express.raw({ type: ["image/jpeg", "image/png", "image/webp"], limit: "5mb" }),
+    "/staff-photos",
+    owner,
+    express.raw({ type: ["image/jpeg", "image/png", "image/webp"], limit: "3mb" }),
     async (req, res) => {
       const b = getBusiness(res);
       if (!deps.photos) throw new HttpError(503, "photos_unavailable", "Photo uploads are not configured.");
       const type = (req.header("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
       const ext = PHOTO_TYPES[type];
       if (!ext || !Buffer.isBuffer(req.body) || req.body.length === 0) throw badRequest("Send a JPG, PNG, or WebP image.");
-      const name = `${getUser(res).uid}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
-      const url = await deps.photos.save(`businesses/${b.id}/moments/${name}`, req.body, type);
+      const name = `staff_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const url = await deps.photos.save(`businesses/${b.id}/photos/${name}`, req.body, type);
       res.status(201).json({ data: { url } });
     },
   );
@@ -204,15 +210,43 @@ export function businessRoutes(deps: Deps) {
   });
 
   r.get("/bays", member, paid, async (_req, res) => {
-    res.json({ data: await listItems(store, paths.bays(getBusiness(res).id), "sortOrder") });
+    res.json({ data: await listBays(store, getBusiness(res), getUser(res).uid, getMember(res).role, deps.now()) });
+  });
+  r.get("/bays/staff", member, paid, async (_req, res) => {
+    res.json({ data: await listBayStaff(store, getBusiness(res).id) });
+  });
+  r.patch("/bays/staff/photo", owner, paid, validateBody(staffPhotoSchema), async (req, res) => {
+    const b = getBusiness(res);
+    res.json({ data: await updateBayStaffPhoto(store, b.id, req.body.staffId, req.body.photoUrl, getUser(res).uid, deps.now()) });
   });
   r.post("/bays", owner, paid, validateBody(baySchema), async (req, res) => {
-    const b = getBusiness(res);
-    res.status(201).json({ data: await createItem(store, b.id, paths.bays(b.id), req.body, getUser(res).uid, "bay.create", deps.now()) });
+    res.status(201).json({ data: await createBay(store, getBusiness(res), req.body, getUser(res).uid, deps.now()) });
   });
   r.patch("/bays/:bayId", owner, paid, validateBody(updateBaySchema), async (req, res) => {
     const b = getBusiness(res);
-    res.json({ data: await updateItem(store, b.id, paths.bay(b.id, param(req.params.bayId)), req.body, getUser(res).uid, "bay.update", deps.now()) });
+    res.json({ data: await updateBay(store, b.id, param(req.params.bayId), req.body, getUser(res).uid, deps.now()) });
+  });
+  r.post("/bays/:bayId/toggle", member, paid, validateBody(toggleBaySchema), async (req, res) => {
+    const b = getBusiness(res);
+    res.json({ data: await toggleBayCustomer(store, b.id, param(req.params.bayId), req.body.hasCustomer, getUser(res).uid, deps.now()) });
+  });
+  r.delete("/bays/:bayId", owner, paid, async (req, res) => {
+    await deleteBay(store, getBusiness(res), param(req.params.bayId), getUser(res).uid, deps.now());
+    res.status(204).end();
+  });
+
+  // Per-location E-wallet (owner-only, available when River Partner is on).
+  r.get("/e-wallet", owner, async (_req, res) => {
+    res.json({ data: await getEWallet(store, getBusiness(res).id, deps.now()) });
+  });
+  r.post("/e-wallet/load", owner, validateBody(walletLoadSchema), async (req, res) => {
+    res.status(201).json({ data: await requestEWalletLoad(store, getBusiness(res), req.body, getUser(res).uid, deps.now()) });
+  });
+  r.post("/e-wallet/withdraw", owner, validateBody(walletWithdrawSchema), async (req, res) => {
+    res.status(201).json({ data: await requestEWalletWithdraw(store, getBusiness(res), req.body, getUser(res).uid, deps.now()) });
+  });
+  r.post("/e-wallet/transactions/:txId/cancel", owner, async (req, res) => {
+    res.json({ data: await cancelEWalletTransaction(store, getBusiness(res), param(req.params.txId), getUser(res).uid, deps.now()) });
   });
 
   r.get("/customers", member, paid, async (_req, res) => {
@@ -265,7 +299,11 @@ export function businessRoutes(deps: Deps) {
 
   r.get("/sales", owner, paid, async (req, res) => {
     const limit = typeof req.query.limit === "string" ? Number(req.query.limit) : 100;
-    res.json({ data: await listSales(store, getBusiness(res).id, { limit: Number.isFinite(limit) ? Math.min(limit, 200) : 100 }) });
+    const from = typeof req.query.from === "string" && /^\d{4}-\d{2}-\d{2}T/.test(req.query.from) ? req.query.from : undefined;
+    const to = typeof req.query.to === "string" && /^\d{4}-\d{2}-\d{2}T/.test(req.query.to) ? req.query.to : undefined;
+    const bayId = typeof req.query.bayId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(req.query.bayId) ? req.query.bayId : undefined;
+    const staffId = typeof req.query.staffId === "string" && /^(link|member):[A-Za-z0-9_-]{1,100}$/.test(req.query.staffId) ? req.query.staffId : undefined;
+    res.json({ data: await listSales(store, getBusiness(res).id, { limit: Number.isFinite(limit) ? Math.min(limit, 500) : 100, from, to, bayId, staffId }) });
   });
   r.get("/sales/summary", owner, paid, async (req, res) => {
     const date = typeof req.query.date === "string" && /^\d{8}$/.test(req.query.date) ? req.query.date : manilaDayKey(deps.now());
@@ -273,8 +311,26 @@ export function businessRoutes(deps: Deps) {
   });
   r.post("/sales", member, paid, validateBody(recordSaleSchema), async (req, res) => {
     const b = getBusiness(res);
-    const sale = await recordSale(store, b.id, req.body, getUser(res).uid, deps.now());
+    const user = getUser(res);
+    const body = { ...req.body };
+    if (user.uid.startsWith("staff-link:")) {
+      const ownStaffId = `link:${user.uid.slice("staff-link:".length)}`;
+      if (body.staffId && body.staffId !== ownStaffId) throw forbidden("Staff links can only record their own sales.");
+      body.staffId = ownStaffId;
+      body.staffName = user.name ?? body.staffName ?? null;
+    }
+    const sale = await recordSale(store, b.id, body, user.uid, deps.now());
     res.status(201).json({ data: sale });
+  });
+  // Staff-scoped own sales (returns ONLY the caller's own recorded sales; never full shop totals).
+  r.get("/staff/me/sales", member, paid, async (req, res) => {
+    const user = getUser(res);
+    const staffId = user.uid.startsWith("staff-link:")
+      ? `link:${user.uid.slice("staff-link:".length)}`
+      : `member:${user.uid}`;
+    const date = typeof req.query.date === "string" && /^\d{8}$/.test(req.query.date) ? req.query.date : undefined;
+    const range = req.query.range === "7d" || req.query.range === "30d" ? req.query.range : "today";
+    res.json({ data: await staffOwnSales(store, getBusiness(res).id, staffId, { date, range }, deps.now()) });
   });
 
   // Week calendar (Sales / Expenses / Profit) + shop expenses. Additive endpoints.

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BILLING_PAYMENT_METHODS, PARTNER_BILLING_OPTIONS, PAYMENT_METHODS, PLANS, QUEUE_STATUSES, ROLES, SERVICE_CATEGORIES, SERVICE_ICONS, VEHICLE_SIZES } from "./types.js";
+import { BILLING_PAYMENT_METHODS, PARTNER_BILLING_OPTIONS, PAYMENT_METHODS, PLANS, QUEUE_STATUSES, ROLES, SERVICE_CATEGORIES, SERVICE_ICONS, VEHICLE_SIZES, WALLET_METHODS } from "./types.js";
 
 const name = z.string().trim().min(1).max(80);
 /** Philippine mobile in E.164, e.g. +639171234567. */
@@ -74,8 +74,57 @@ export const serviceSchema = z.object({
 });
 export const updateServiceSchema = serviceSchema.extend({ category: z.enum(SERVICE_CATEGORIES) }).partial().strict();
 
-export const baySchema = z.object({ name, active: z.boolean().default(true), sortOrder: z.number().int().min(0).default(0) });
-export const updateBaySchema = baySchema.partial().strict();
+const staffIdSchema = z.string().trim().min(1).max(120).regex(/^(link|member):[A-Za-z0-9_-]{1,100}$/);
+
+export const baySchema = z.object({
+  name: z.string().trim().min(1).max(40),
+  active: z.boolean().default(true),
+  sortOrder: z.number().int().min(0).default(0),
+  staffId: staffIdSchema.nullable().optional(),
+  notes: z.string().trim().max(300).nullable().optional(),
+  hasCustomer: z.boolean().optional(),
+});
+export const updateBaySchema = z
+  .object({
+    name: z.string().trim().min(1).max(40).optional(),
+    active: z.boolean().optional(),
+    sortOrder: z.number().int().min(0).optional(),
+    staffId: staffIdSchema.nullable().optional(),
+    notes: z.string().trim().max(300).nullable().optional(),
+    hasCustomer: z.boolean().optional(),
+  })
+  .strict();
+
+export const toggleBaySchema = z.object({
+  hasCustomer: z.boolean(),
+});
+
+export const staffPhotoSchema = z.object({
+  staffId: staffIdSchema,
+  photoUrl: z
+    .string()
+    .url()
+    .max(1000)
+    .refine((u) => u.startsWith("https://"), "Photo URL must be https")
+    .nullable(),
+});
+
+export const riverPartnerToggleSchema = z.object({
+  enabled: z.boolean(),
+});
+
+export const walletLoadSchema = z.object({
+  amountCentavos: z.number().int().min(10_000).max(50_000_000),
+  method: z.enum(WALLET_METHODS),
+});
+
+export const walletWithdrawSchema = z.object({
+  amountCentavos: z.number().int().min(10_000).max(50_000_000),
+  method: z.enum(WALLET_METHODS),
+  accountName: z.string().trim().min(2).max(80),
+  accountNumber: z.string().trim().min(4).max(32),
+  bankName: z.string().trim().max(60).nullable().optional(),
+});
 
 export const customerSchema = z.object({
   name,

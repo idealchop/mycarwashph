@@ -3,7 +3,7 @@
 Oct 15, 2026: this replaces the earlier "AI Insights" design (insight cards, blurred tips, rule-based alerts) with the Barbers.ph approach: one chat thread per shop.
 
 ## What the owner sees
-- `/companion`: one continuous chat per shop (owners only). Older messages load as the owner scrolls up. Reached from the Home button and Account > Features.
+- `/companion`: one continuous chat per shop (owners only). Older messages load as the owner scrolls up. Reached from the Home button.
 - Every message is a plain text bubble. Monday tips come as one message tagged "Monday tips". Pro/Lifetime alerts come as messages tagged "Heads up". There are no cards and no insights page.
 - Hidden on prod: `COMPANION_ENABLED=1` (apphosting.dev.yaml) → `NEXT_PUBLIC_COMPANION_ENABLED`. When it is off, /companion redirects to /home.
 

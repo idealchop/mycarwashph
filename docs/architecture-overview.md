@@ -39,9 +39,9 @@ may invoke them. The upstream URL comes from `API_UPSTREAM_URL` / `PUBLIC_API_UP
 | :--- | :--- |
 | `index.ts` | Function exports: `mycarwashApi{Dev,Prod}`, `mycarwashPublicApi{Dev,Prod}`, `mycarwashCompanionWeekly{Dev,Prod}` (Monday 07:00 PHT scheduler) |
 | `app.ts` | `createApp` (shop API) and `createPublicApp` (`/v1`) |
-| `routes/` | `me-routes` (`/me`, `/businesses`, invites), `business-routes` (`/businesses/:businessId/...`), `companion-routes`, `moments-routes`, `v1/public-routes` |
+| `routes/` | `me-routes` (`/me`, `/businesses`, invites), `business-routes` (`/businesses/:businessId/...`), `companion-routes`, `v1/public-routes` |
 | `middleware/` | `requireAuth` (Firebase ID token), `requireMembership` / `requirePlan` / `requireRole` (tenant wall), `requireApiClient` + `requireScope` (`/v1` keys), validation, errors, CORS, rate limit |
-| `services/` | Domain logic (queue, bookings, sales, catalog, billing, starter services, moments, companion/…) |
+| `services/` | Domain logic (queue, bookings, sales, catalog, billing, starter services, bays, e-wallet, companion/…) |
 | `store/` | `DocStore` interface with Firestore and in-memory implementations (tests use memory) |
 | `config/` | `brand.ts`, `environments.ts` (dev/prod matrix), `env.ts`, `plan-gating.ts` |
 
@@ -49,8 +49,8 @@ may invoke them. The upstream URL comes from `API_UPSTREAM_URL` / `PUBLIC_API_UP
 
 | Folder | Role |
 | :--- | :--- |
-| `app/` | Routes. `(shop)/` is the signed-in shop app (home, queue, scan, sales, history, settings, companion, moments). `api/` and `v1/` are the proxies. |
-| `features/` | Screens by domain (`home`, `queue`, `orders`, `account`, `companion`, `moments`, `sales`) |
+| `app/` | Routes. `(shop)/` is the signed-in shop app (home, queue, scan, sales, history, settings, companion). `api/` and `v1/` are the proxies. |
+| `features/` | Screens by domain (`home`, `queue`, `orders`, `account`, `companion`, `settings`, `sales`) |
 | `components/` | Shared shop UI (shell, auth gate, bookings, shop settings) |
 | `lib/` | `api.ts` (fetch client + types), `auth.tsx`, `firebase.ts`, `shop-context.tsx`, `today.ts`, flags (`companion-flag.ts`, `plan-gating.ts`) |
 | `src/config/brand.ts` | Brand config (River rules path); `productSlug` matches the backend |

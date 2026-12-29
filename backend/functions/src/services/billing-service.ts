@@ -1,5 +1,7 @@
 import { badRequest, forbidden, notFound } from "../lib/errors.js";
 import {
+  isPlanUnavailable,
+  ONE_TIME_UNAVAILABLE_MESSAGE,
   PLAN_PRICING,
   type BillingPaymentMethod,
   type BillingStatus,
@@ -40,8 +42,9 @@ export function pricingCatalog() {
       const t = PLAN_PRICING[id];
       return {
         id, ...t,
-        label: `${peso(t.centavos)}${t.cadence === "month" ? " / month" : " one-time"}`,
-        originalLabel: peso(t.originalCentavos),
+        unavailable: isPlanUnavailable(id),
+        label: `${peso(t.centavos)}${t.cadence === "month" ? " / month per location" : " one-time"}`,
+        originalLabel: t.originalCentavos > t.centavos ? peso(t.originalCentavos) : null,
       };
     }),
   };
@@ -54,6 +57,7 @@ export async function selectPartnerBilling(
   actorUid: string,
   now: Date,
 ): Promise<Doc<Business>> {
+  if (isPlanUnavailable(option)) throw badRequest(ONE_TIME_UNAVAILABLE_MESSAGE);
   if (business.plan !== "partner") throw badRequest("Upgrades apply to Partner shops. This shop is already on Pro or Lifetime.");
   const at = now.toISOString();
   const billing: Business["billing"] = {

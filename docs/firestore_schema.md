@@ -1,7 +1,7 @@
 # Firestore schema
 
 Source of truth for types: `backend/functions/src/models/types.ts` (paths: `services/paths.ts`,
-`services/companion/store.ts`, `services/moments-service.ts`). Two **named databases** in project
+`services/companion/store.ts`, `services/bays-service.ts`, `services/e-wallet-service.ts`). Two **named databases** in project
 `mycarwashph` with the same schema: `mycarwash-dev` and `mycarwash-prod` (see [environments.md](./environments.md)).
 
 Conventions: money is integer **centavos**; timestamps are ISO 8601 UTC strings written by the server;
@@ -45,7 +45,7 @@ shop-facing times render in PHT. Only the API (Admin SDK) writes. Every business
 | Path | Contents | Access |
 | :--- | :--- | :--- |
 | `invite_index/{inviteId}` | Invite id → business, for accept links | Server only |
-| `moments/{momentId}` | Shop community posts (`businessId`, body, images, likedBy, repostedBy, replies) | Read via `GET /moments` (public); writes by members of the posting shop |
+| `businesses/{businessId}/e_wallet/state` | Per-location E-wallet balance and pending load/withdraw requests | Owner-only via `/businesses/:id/e-wallet` API (server-only in Firestore rules) |
 | `app_stats/feedback` | `count, sum` of all app ratings (Install page stats; placeholders until 20 ratings) | Server only |
 | `api_clients/{clientId}` | `/v1` partner clients: `name, environment, scopes, secretHash, status` | Server only |
 | `api_booking_index/{bookingId}` | `businessId, clientId, customerRef` (ties a `/v1` booking to its client) | Server only |

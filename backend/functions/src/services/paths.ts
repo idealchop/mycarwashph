@@ -31,6 +31,7 @@ export const paths = {
   auditLogs: (b: string) => `businesses/${b}/audit_logs`,
   auditLog: (b: string, id: string) => `businesses/${b}/audit_logs/${id}`,
   appFeedback: (b: string, uid: string) => `businesses/${b}/app_feedback/${uid}`,
+  eWallet: (b: string) => `businesses/${b}/e_wallet/state`,
   feedbackSummary: () => "app_stats/feedback",
   apiClient: (id: string) => `api_clients/${id}`,
   apiBookingIndex: (bookingId: string) => `api_booking_index/${bookingId}`,

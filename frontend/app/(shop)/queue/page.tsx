@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { QueueBoard } from "@/features/queue/queue-board";
 
-export const metadata: Metadata = { title: "Queue" };
+export const metadata: Metadata = { title: "Bays" };
 
 export default function QueuePage() {
   return (

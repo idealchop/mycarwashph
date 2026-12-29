@@ -13,6 +13,7 @@ import { paths } from "./paths.js";
 export interface StaffLink {
   name: string;
   token: string;
+  photoUrl?: string | null;
   active: boolean;
   createdBy: string;
   createdAt: string;
@@ -66,7 +67,7 @@ export async function revokeStaffLink(store: DocStore, businessId: string, linkI
 }
 
 /** Token -> the shop and a synthetic staff membership, or null when unknown / turned off. */
-export async function resolveStaffLink(store: DocStore, token: string): Promise<{ businessId: string; linkId: string; name: string; member: Doc<Member> } | null> {
+export async function resolveStaffLink(store: DocStore, token: string): Promise<{ businessId: string; linkId: string; name: string; photoUrl: string | null; member: Doc<Member> } | null> {
   if (!TOKEN_RE.test(token)) return null;
   const idx = await store.get<{ businessId: string; linkId: string }>(paths.staffLinkIndex(hashToken(token)));
   if (!idx) return null;
@@ -77,5 +78,5 @@ export async function resolveStaffLink(store: DocStore, token: string): Promise<
     id: uid, uid, businessId: idx.businessId, role: "staff", status: "active", displayName: link.name,
     phoneE164: null, email: null, invitedBy: link.createdBy, createdAt: link.createdAt, updatedAt: link.updatedAt,
   };
-  return { businessId: idx.businessId, linkId: idx.linkId, name: link.name, member };
+  return { businessId: idx.businessId, linkId: idx.linkId, name: link.name, photoUrl: link.photoUrl ?? null, member };
 }
