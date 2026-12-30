@@ -225,6 +225,8 @@ export interface Sale {
   queueItemId?: string | null;
   bookingId?: string | null;
   customerName: string | null;
+  customerSource?: string | null;
+  isRiverCustomer?: boolean;
   paidAt: string;
 }
 

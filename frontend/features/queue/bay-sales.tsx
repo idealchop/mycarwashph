@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { isRiverSource, RiverCustomerBadge } from "@/components/common/river-customer-badge";
 import { api, type Bay, type BayStaffMember, type Sale } from "@/lib/api";
 import { peso } from "@/lib/format";
 
@@ -93,17 +94,23 @@ export function BaySales({ shopId, bay, staff }: { shopId: string; bay: Bay; sta
         </p>
       ) : (
         <ul aria-label="Sales history" className="divide-y divide-[#F0EFEA] rounded-[18px] border border-[#E7E5E1] bg-white">
-          {rows.map((s) => (
-            <li key={s.id} className="flex items-center justify-between gap-3 px-4 py-3">
-              <div className="min-w-0">
-                <b className="block truncate text-[14px] font-semibold text-ink">{s.customerName || "Walk-in"}</b>
-                <span className="block text-[12px] font-medium text-muted">
-                  {s.method.toUpperCase()} · {when(s.paidAt)}
-                </span>
+          {rows.map((s) => {
+            const river = Boolean(s.isRiverCustomer || isRiverSource(s.customerSource));
+            return (
+            <li key={s.id} data-river-app={river ? "true" : undefined} className={`flex items-center justify-between gap-3 px-4 py-3 ${river ? "bg-slate-100" : ""}`}>
+              <div className="flex min-w-0 items-center gap-2.5">
+                {river ? <RiverCustomerBadge size="xs" /> : null}
+                <div className="min-w-0">
+                  <b className="block truncate text-[14px] font-semibold text-ink">{s.customerName || "Walk-in"}</b>
+                  <span className="block text-[12px] font-medium text-muted">
+                    {s.method.toUpperCase()} · {when(s.paidAt)}
+                  </span>
+                </div>
               </div>
               <b className="flex-none text-[14.5px] font-bold tabular-nums text-ink">{peso(s.amountCentavos) || "₱0"}</b>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </div>

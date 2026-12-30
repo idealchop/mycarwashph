@@ -1,4 +1,5 @@
 "use client";
+import { isRiverSource, RIVER_CUSTOMER_CARD_CLASS, RiverCustomerBadge } from "@/components/common/river-customer-badge";
 
 import { Button, Input, cn } from "@river-apps/ui";
 import { BarChart3, Camera, Check, Plus, ScanLine, Smartphone } from "lucide-react";
@@ -440,23 +441,24 @@ export function StaffLinkScreen({ token }: { token: string }) {
               </div>
               <ul className="mt-2.5 flex flex-col gap-3">
                 {waitingBookings.map((b) => {
-                  const river = b.source === "river_mobile" || b.source === "river_mobile_api";
+                  const river = isRiverSource(b.source);
                   const price = priceFor(b.serviceIds, b.vehicleSize, services);
                   return (
                     <li
                       key={b.id}
-                      className="rounded-[22px] border border-[#E7E5E1] bg-white px-4 py-3.5 text-ink shadow-[0_8px_24px_rgba(0,0,0,0.3)]"
+                      data-river-app={river ? "true" : undefined}
+                      className={`rounded-[22px] border px-4 py-3.5 text-ink ${river ? RIVER_CUSTOMER_CARD_CLASS : "border-[#E7E5E1] bg-white shadow-[0_8px_24px_rgba(0,0,0,0.3)]"}`}
                     >
                       <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <b className="block truncate text-[15.5px] font-extrabold">{b.customerSnapshot.name}</b>
-                          <p className="mt-0.5 truncate text-[13px] font-medium text-muted">
-                            {namesFor(b.serviceIds, services)} · {timeOf(b.scheduledStart)}
-                          </p>
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          {river ? <RiverCustomerBadge size="sm" /> : null}
+                          <div className="min-w-0">
+                            <b className="block truncate text-[15.5px] font-extrabold">{b.customerSnapshot.name}</b>
+                            <p className="mt-0.5 truncate text-[13px] font-medium text-muted">
+                              {namesFor(b.serviceIds, services)} · {timeOf(b.scheduledStart)}
+                            </p>
+                          </div>
                         </div>
-                        <span className="inline-flex h-[22px] flex-none items-center gap-1 rounded-full bg-ink px-2 text-[11px] font-bold text-on-ink">
-                          {river ? <><Smartphone size={11} aria-hidden />River Mobile</> : "Online"}
-                        </span>
                       </div>
                       <p className="mt-2 text-[12.5px] font-semibold text-muted">
                         {b.reference}

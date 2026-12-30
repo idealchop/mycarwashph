@@ -68,8 +68,11 @@ export async function allocateQueueItem(store: DocStore, tx: Tx, businessId: str
 }
 
 /** Partner shops seat up to 10 walk-ins per Manila calendar day; Pro and Lifetime are unlimited (Barbers.ph parity). */
+const RIVER_SOURCES = new Set(["river_mobile", "river", "river_mobile_api", "river-mobile"]);
+export const isRiverSource = (source?: string | null): boolean => Boolean(source && RIVER_SOURCES.has(source));
+
 export const PARTNER_WALKINS_PER_DAY = 10;
-export const WALKIN_LIMIT_MESSAGE = `You've added ${PARTNER_WALKINS_PER_DAY} walk-ins today, the Partner limit. Upgrade to Pro or Lifetime for unlimited walk-ins.`;
+export const WALKIN_LIMIT_MESSAGE = `You've added ${PARTNER_WALKINS_PER_DAY} of your own walk-in customers today, the Partner limit. River customers are unlimited. Upgrade to Pro or Lifetime for unlimited walk-ins.`;
 export const walkInLimit = (plan: Plan) => (plan === "paid" || !planGatingEnabled() ? null : PARTNER_WALKINS_PER_DAY);
 
 export interface WalkInAllowance { used: number; limit: number | null; left: number | null }
@@ -96,7 +99,7 @@ export async function createQueueItem(store: DocStore, businessId: string, input
   const priced = { ...input, ...(await priceOrder(store, businessId, input.serviceIds, input.vehicleSize)) };
   return store.runTransaction(async (tx) => {
     // Firestore transactions: all reads first. allocateQueueItem reads the queue counter before its writes.
-    const walkIn = input.source !== "booking";
+    const walkIn = input.source !== "booking" && !input.bookingId && !isRiverSource(input.source);
     const counterPath = paths.walkInCounter(businessId, manilaDayKey(now));
     const used = walkIn ? (await tx.get<{ count: number }>(counterPath))?.count ?? 0 : 0;
     const limit = walkInLimit(plan);

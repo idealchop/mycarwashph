@@ -1,9 +1,48 @@
 import { notFound, unprocessable } from "../lib/errors.js";
 import { manilaDayKey } from "../lib/time.js";
-import type { PaymentMethod, Sale, VehicleSize } from "../models/types.js";
+import type { Booking, PaymentMethod, QueueItem, Sale, VehicleSize } from "../models/types.js";
+import { isRiverSource } from "./queue-service.js";
 import type { Doc, DocStore } from "../store/doc-store.js";
 import { writeAudit } from "./audit-service.js";
 import { paths } from "./paths.js";
+
+export type EnrichedSale = Doc<Sale> & {
+  customerSource?: string | null;
+  isRiverCustomer?: boolean;
+};
+
+async function enrichSalesWithOrigin(store: DocStore, businessId: string, rows: Doc<Sale>[]): Promise<EnrichedSale[]> {
+  if (!rows.length) return [];
+  const bookingCache = new Map<string, Doc<Booking> | null>();
+  const queueCache = new Map<string, Doc<QueueItem> | null>();
+
+  async function resolveBooking(s: Doc<Sale>): Promise<Doc<Booking> | null> {
+    let bId = s.bookingId ?? null;
+    if (!bId && s.queueItemId) {
+      if (!queueCache.has(s.queueItemId)) {
+        queueCache.set(s.queueItemId, await store.get<QueueItem>(paths.queueItem(businessId, s.queueItemId)));
+      }
+      bId = queueCache.get(s.queueItemId)?.bookingId ?? null;
+    }
+    if (!bId) return null;
+    if (!bookingCache.has(bId)) {
+      bookingCache.set(bId, await store.get<Booking>(paths.booking(businessId, bId)));
+    }
+    return bookingCache.get(bId) ?? null;
+  }
+
+  const out: EnrichedSale[] = [];
+  for (const s of rows) {
+    const b = await resolveBooking(s);
+    const customerSource = b?.source ?? null;
+    out.push({
+      ...s,
+      customerSource,
+      isRiverCustomer: isRiverSource(customerSource),
+    });
+  }
+  return out;
+}
 
 export interface RecordSaleInput {
   queueItemId?: string | null;
@@ -78,7 +117,7 @@ export async function listSales(
     orderBy: { field: "paidAt", direction: "desc" },
     limit: opts?.limit ?? 200,
   });
-  if (!opts?.bayId && !opts?.staffId) return rows;
+  if (!opts?.bayId && !opts?.staffId) return enrichSalesWithOrigin(store, businessId, rows);
 
   const out: Doc<Sale>[] = [];
   for (const s of rows) {
@@ -100,7 +139,7 @@ export async function listSales(
       }
     }
   }
-  return out;
+  return enrichSalesWithOrigin(store, businessId, out);
 }
 
 export interface SalesSummary {
@@ -108,7 +147,7 @@ export interface SalesSummary {
   totalCentavos: number;
   cars: number;
   byHour: { hour: number; label: string; centavos: number; count: number }[];
-  recent: Doc<Sale>[];
+  recent: EnrichedSale[];
   previousDayTotalCentavos: number;
   /** Mon–Sun week holding `date` (Home "Your weekly sales" card, Barbers.ph weekly profit layout). */
   week: { from: string; to: string; totalCentavos: number; cars: number; days: { date: string; dow: string; centavos: number; cars: number }[] };
@@ -169,7 +208,7 @@ export async function salesSummary(store: DocStore, businessId: string, dayKey: 
     totalCentavos: today.reduce((t, s) => t + s.amountCentavos, 0),
     cars: today.length,
     byHour,
-    recent: today.slice(0, recentLimit),
+    recent: await enrichSalesWithOrigin(store, businessId, today.slice(0, recentLimit)),
     previousDayTotalCentavos: yesterday.reduce((t, s) => t + s.amountCentavos, 0),
   };
 }
@@ -193,7 +232,7 @@ export interface StaffOwnSalesResult {
     cars: number;
     days: { date: string; dow: string; centavos: number; cars: number }[];
   };
-  rows: Doc<Sale>[];
+  rows: EnrichedSale[];
 }
 
 /**
@@ -257,6 +296,6 @@ export async function staffOwnSales(
     totalCentavos: rows.reduce((sum, s) => sum + s.amountCentavos, 0),
     cars: rows.length,
     week,
-    rows,
+    rows: await enrichSalesWithOrigin(store, businessId, rows),
   };
 }

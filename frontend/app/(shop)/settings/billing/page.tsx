@@ -19,8 +19,8 @@ const DISPLAY: Record<PlanCardId, { eyebrow: string; summary: string; cadence: s
     summary: "Everything you need to start taking River Mobile bookings.",
     cadence: "for 1 location",
     features: [
-      "River Mobile App bookings & Scan to verify",
-      "10 walk-ins per day (Manila time)",
+      "Unlimited River customers",
+      "Up to 10 of your own customers per day",
       "Bay board & service menu",
       "1 shop location",
     ],

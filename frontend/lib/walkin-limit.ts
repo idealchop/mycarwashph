@@ -33,6 +33,6 @@ export function useWalkInAllowance(shopId: string | null | undefined) {
     allowance: a,
     limited,
     atLimit: limited && left === 0,
-    label: limited ? `${left} of ${a!.limit} walk-ins left today` : null,
+    label: limited ? `${left} of ${a!.limit} of your own walk-ins left today · River customers unlimited` : null,
   };
 }

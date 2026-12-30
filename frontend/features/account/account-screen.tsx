@@ -200,7 +200,7 @@ export function AccountScreen() {
           )}
         </div>
         <div className="mt-3.5 border-t border-[#F0EFEA] pt-3 text-[13px] font-medium text-muted">
-          <p>{paid ? "Walk-ins, bays, staff links, and the shop QR." : "River Mobile bookings, Scan to verify, and 10 walk-ins a day."}</p>
+          <p>{paid ? "Walk-ins, bays, staff links, and the shop QR." : "Unlimited River customers, Scan to verify, and up to 10 of your own walk-ins a day."}</p>
           {place ? (
             <p className="mt-1 inline-flex items-center gap-1 text-ink">
               <MapPin size={14} strokeWidth={1.75} aria-hidden />{place}

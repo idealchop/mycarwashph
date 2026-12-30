@@ -1,6 +1,7 @@
 "use client";
 
 import { Art } from "@/components/river-icon";
+import { isRiverSource, RiverCustomerBadge } from "@/components/common/river-customer-badge";
 import { Avatar, Badge, Button, Card, CardHeader, Input, StatusDot } from "@river-apps/ui";
 import { ArrowLeft, Phone } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -84,7 +85,8 @@ export function OrderDetails({ shopId, order, onClose, onChanged }: { shopId: st
   const bay = data?.bays.find((x) => x.id === q?.bayId)?.name ?? null;
   const freeBay = data?.bays.find((x) => x.active) ?? null;
   const title = q ? `#${q.queueNumber}` : b?.reference ?? "";
-  const channel = b ? (b.source === "online_link" ? "Booking link (shop QR)" : "River Mobile booking") : "Walk-in";
+  const river = isRiverSource(b?.source);
+  const channel = b ? (river ? "River App booking" : "Booking link (shop QR)") : "Walk-in";
   const open = q && ["queued", "in_bay", "done"].includes(q.status);
   const timeline: [string, string | null | undefined][] = [
     [b ? "Booked" : "Added", b?.createdAt ?? q?.createdAt],
@@ -105,7 +107,7 @@ export function OrderDetails({ shopId, order, onClose, onChanged }: { shopId: st
           <Art name="ticket" size={52} />
           <div className="flex min-w-0 flex-1 flex-col leading-[1.25]">
             <h1 id="order-title" className="truncate text-[26px] font-extrabold leading-[1.15] tracking-[-0.03em]">{title || "Order"}</h1>
-            <p className="mt-0.5 truncate text-[13.5px] font-semibold text-ink-2">{channel}{bay ? ` · ${bay}` : ""}</p>
+            <p className="mt-0.5 flex items-center gap-1.5 truncate text-[13.5px] font-semibold text-ink-2">{river ? <RiverCustomerBadge size="xs" /> : null}<span className="truncate">{channel}{bay ? ` · ${bay}` : ""}</span></p>
             {data ? <StatusDot tone={tone} className="mt-1 text-[12.5px] font-semibold text-muted">{label} · updated {when(q?.updatedAt ?? b?.updatedAt ?? q?.createdAt)}</StatusDot> : null}
           </div>
         </header>

@@ -57,6 +57,7 @@ export function useToday(shop: Shop | null) {
   return useMemo(() => {
     if (!data) return { ready: !shop, error, reload, jobs: [] as Job[], bays: [] as Bay[], services: [] as Service[], summary: null as SalesSummary | null };
     const today = dayKeyPHT(new Date());
+    const bookingById = new Map(data.bookings.map((b) => [b.id, b]));
     const queuedBookingIds = new Set(data.queue.map((q) => q.bookingId).filter(Boolean));
     const bayName = (id: string | null) => data.bays.find((b) => b.id === id)?.name ?? null;
     const jobs: Job[] = [];
@@ -83,7 +84,7 @@ export function useToday(shop: Shop | null) {
         ref: `#${q.queueNumber}`, who: q.customerName?.trim() || "Walk-in",
         serviceName: q.lines?.length ? q.lines.map((l) => l.name).join(" · ") : namesOf(q.serviceIds, data.services),
         slotLabel: time(q.createdAt), bayName: bayName(q.bayId), price: q.totalCentavos ?? priceOf(q.serviceIds, q.vehicleSize, data.services),
-        paid: q.status === "paid" || q.status === "closed", createdAt: q.createdAt, queue: q,
+        paid: q.status === "paid" || q.status === "closed", createdAt: q.createdAt, queue: q, booking: q.bookingId ? bookingById.get(q.bookingId) : undefined,
       });
     }
     jobs.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
