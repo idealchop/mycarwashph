@@ -131,26 +131,30 @@ calls this API. Mycarwash and River Mobile share no database or user table. The
 contract is the Bridge's `docs/partner-api/openapi.yaml`; this app's verifier is
 the vendored `backend/functions/src/river/bridge-kit/` (unchanged logic).
 
-Public entry: `https://mycarwash-dev--mycarwashph.asia-southeast1.hosted.app/v1/*`
+Public entry: `https://mycarwash-<env>--mycarwashph.asia-southeast1.hosted.app/v1/*`
 (App Hosting proxy `frontend/app/v1/[...path]/route.ts` → private Cloud Run
-`mycarwashPublicApiDev`). **Dev only for now.** The prod partner API has no River
-config and answers `401` to everything except `/v1/health` (fail closed).
+`mycarwashPublicApiDev` / `mycarwashPublicApiProd`). The Bridge calls the App Hosting
+origin, so the OIDC `aud` is that origin, not the Cloud Run URL. Dev and prod each
+have their own Bridge config (`RIVER_DEV_*` / `RIVER_PROD_*`), key ids and secrets;
+until an environment's Bridge email and request secrets are set it answers `401` to
+everything except `/v1/health` (fail closed).
 
 ### Auth: two factors on every call (except `GET /v1/health`)
 
 1. **OIDC.** `Authorization: Bearer <Google-signed ID token>` from the Bridge
-   service account. `aud` must be exactly the dev origin
-   `https://mycarwash-dev--mycarwashph.asia-southeast1.hosted.app` (no `/v1`);
-   tokens for prod or any other audience are refused. The `email` must be in
-   `RIVER_DEV_BRIDGE_EMAILS`. There is **no API-key fallback**; the old `mcw_`
+   service account. `aud` must be exactly that environment's origin
+   `https://mycarwash-dev--mycarwashph.asia-southeast1.hosted.app` or
+   `https://mycarwash-prod--mycarwashph.asia-southeast1.hosted.app` (no `/v1`);
+   tokens for the other environment or any other audience are refused. The `email`
+   must be in `RIVER_DEV_BRIDGE_EMAILS` / `RIVER_PROD_BRIDGE_EMAILS`. There is **no API-key fallback**; the old `mcw_`
    keys and `api_clients` lookup are gone.
 2. **HMAC.** `X-River-Signature: v1=<hex>` = HMAC-SHA256 over
    `v1\nMETHOD\nPATH?SORTED_QUERY\nX-River-Timestamp\nX-River-Nonce\nhex(sha256(raw body))`,
    plus `X-River-Key-Id`, `X-River-Timestamp` (unix seconds, ±5 min) and
    `X-River-Nonce` (UUID v4, single use for 10 min in the shared Firestore store
    `river_nonces/{sha256(keyId\nnonce)}`, TTL on `expireAt`). Two active request
-   secrets (`bridge-to-carwash-dev-v1` / `-v2`, Secret Manager
-   `RIVER_BRIDGE_REQUEST_HMAC_DEV_V1` / `_V2`). Constant-time comparison.
+   secrets (`bridge-to-carwash-<env>-v1` / `-v2`, Secret Manager
+   `RIVER_BRIDGE_REQUEST_HMAC_<ENV>_V1` / `_V2`). Constant-time comparison.
 
 Writes need `Idempotency-Key` (8–128 of `A-Za-z0-9_.:-`); same key + body replays
 with `Idempotent-Replayed: true`, a different body is `422`. Bodies over 16 KB are
@@ -221,12 +225,14 @@ On Paid shops the booking now follows its queue item (`in_bay`, `done`, `paid`, 
 
 ### Status webhooks (app → Bridge)
 
-`mycarwashRiverWebhookDev` (Firestore trigger on `businesses/{id}/bookings/{id}`
-updates in `mycarwash-dev`; no polling) sends `order.<status>` when the shared status
-changes on a River Mobile booking, to `{RIVER_DEV_BRIDGE_BASE_URL}/hooks/carwash`.
+`mycarwashRiverWebhookDev` / `mycarwashRiverWebhookProd` (Firestore trigger on
+`businesses/{id}/bookings/{id}` updates in `mycarwash-dev` / `mycarwash-prod`; no
+polling) send `order.<status>` when the shared status changes on a River Mobile
+booking, to `{RIVER_<ENV>_BRIDGE_BASE_URL}/hooks/carwash` (prod Bridge base
+`https://asia-southeast1-rivermobile-ph.cloudfunctions.net/bridgeProd`).
 Factor 1 is this function's service-account OIDC token (aud = that exact URL);
-factor 2 is the webhook-direction HMAC (`carwash-to-bridge-dev-v1` / `-v2`, Secret
-Manager `RIVER_BRIDGE_WEBHOOK_HMAC_DEV_V1` / `_V2`, `RIVER_DEV_WEBHOOK_ACTIVE`
+factor 2 is the webhook-direction HMAC (`carwash-to-bridge-<env>-v1` / `-v2`, Secret
+Manager `RIVER_BRIDGE_WEBHOOK_HMAC_<ENV>_V1` / `_V2`, `RIVER_<ENV>_WEBHOOK_ACTIVE`
 picks which signs), signed over the path from `/hooks/` (`/hooks/carwash`), as the
 Bridge verifies it. `Idempotency-Key` = event id `mcw.<bookingId>.<status>`. Up to
 3 attempts (network, 408, 429, 5xx); outcome in `river_webhook_deliveries/{eventId}`
@@ -250,7 +256,7 @@ stand-in for Google's token check), plus the webhook direction.
 ### Not built yet
 
 `GET /v1/shops/{id}/catalog` and `/availability` (shared names); signed shop QR
-with a time window; idempotency record expiry; River config for prod.
+with a time window; idempotency record expiry.
 
 ## Notifications
 

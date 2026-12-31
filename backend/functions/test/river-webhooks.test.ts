@@ -3,6 +3,7 @@ import type { Booking } from "../src/models/types.js";
 import { MemoryNonceStore, verifyRequest } from "../src/river/bridge-kit/index.js";
 import { deliverWebhook, webhookEventFor, webhookSignaturePath, type WebhookTransport } from "../src/river/webhooks.js";
 import { MemoryStore } from "../src/store/memory-store.js";
+import { riverEnvFor } from "../src/river/config.js";
 import { fakeJwt, fakeOidc, SECRET_V1, WEBHOOK_KEY, WEBHOOK_SECRET } from "./river-helpers.js";
 
 const HOOK = "https://asia-southeast1-rivermobile-dev.cloudfunctions.net/bridge/hooks/carwash";
@@ -111,5 +112,14 @@ describe("River status webhooks", () => {
     expect(await deliverWebhook(store, { url: null, keyId: WEBHOOK_KEY, secret: WEBHOOK_SECRET }, ev, t)).toBe("not_configured");
     expect(sent).toHaveLength(0);
     expect(await store.get(`river_webhook_deliveries/${ev.id}`)).toMatchObject({ status: "not_configured" });
+  });
+});
+
+describe("River webhooks: prod Bridge path", () => {
+  it("signs /hooks/carwash for the bridgeProd base URL", () => {
+    const url = riverEnvFor("prod", { RIVER_PROD_BRIDGE_BASE_URL: "https://asia-southeast1-rivermobile-ph.cloudfunctions.net/bridgeProd" }).webhookUrl!;
+    expect(url).toBe("https://asia-southeast1-rivermobile-ph.cloudfunctions.net/bridgeProd/hooks/carwash");
+    expect(webhookSignaturePath(url)).toBe("/hooks/carwash");
+    expect(webhookSignaturePath("https://asia-southeast1-rivermobile-ph.cloudfunctions.net/bridge/hooks/carwash")).toBe("/hooks/carwash");
   });
 });
