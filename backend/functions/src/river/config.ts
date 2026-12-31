@@ -1,20 +1,23 @@
+import type { EnvName } from "../config/environments.js";
 import type { ApiScope } from "../models/types.js";
 import type { ActiveSecret, AuthAudit, NonceStore, OidcVerifier } from "./bridge-kit/index.js";
 
 /**
- * River Bridge two-factor auth for the /v1 partner API (dev only for now).
+ * River Bridge two-factor auth for the /v1 partner API (dev and prod).
  *
- * Secret values come from Secret Manager (index.ts binds them to the dev functions
- * only). Everything else is non-secret config read from env vars, with dev defaults:
+ * Secret values come from Secret Manager (index.ts binds each environment's
+ * secrets to that environment's functions only). Everything else is non-secret
+ * config read from env vars, with per-environment defaults. Names use the
+ * environment prefix RIVER_DEV_ / RIVER_PROD_:
  *
- *   RIVER_DEV_BRIDGE_EMAILS        Bridge service account email(s), comma-separated. Unset = every call is 401.
- *   RIVER_DEV_AUDIENCE             OIDC audience (default: the dev App Hosting origin).
- *   RIVER_DEV_REQUEST_KEY_ID_V1/2  Key ids for the two active request secrets.
- *   RIVER_DEV_SCOPES               Scopes granted to the Bridge (default: the four below).
- *   RIVER_DEV_CLIENT_ID            Owner id stored on bookings the Bridge creates (default river-mobile).
- *   RIVER_DEV_BRIDGE_BASE_URL      Bridge base URL; webhooks POST to {base}/hooks/carwash. Unset = not sent.
- *   RIVER_DEV_WEBHOOK_KEY_ID_V1/2  Key ids for the two webhook secrets.
- *   RIVER_DEV_WEBHOOK_ACTIVE       Which webhook secret signs: v1 (default) or v2.
+ *   RIVER_<ENV>_BRIDGE_EMAILS        Bridge service account email(s), comma-separated. Unset = every call is 401.
+ *   RIVER_<ENV>_AUDIENCE             OIDC audience (default: that environment's App Hosting origin).
+ *   RIVER_<ENV>_REQUEST_KEY_ID_V1/2  Key ids for the two active request secrets.
+ *   RIVER_<ENV>_SCOPES               Scopes granted to the Bridge (default: the four below).
+ *   RIVER_<ENV>_CLIENT_ID            Owner id stored on bookings the Bridge creates (default river-mobile).
+ *   RIVER_<ENV>_BRIDGE_BASE_URL      Bridge base URL; webhooks POST to {base}/hooks/carwash. Unset = not sent.
+ *   RIVER_<ENV>_WEBHOOK_KEY_ID_V1/2  Key ids for the two webhook secrets.
+ *   RIVER_<ENV>_WEBHOOK_ACTIVE       Which webhook secret signs: v1 (default) or v2.
  */
 export const DEV_AUDIENCE = "https://mycarwash-dev--mycarwashph.asia-southeast1.hosted.app";
 export const PROD_AUDIENCE = "https://mycarwash-prod--mycarwashph.asia-southeast1.hosted.app";
@@ -26,6 +29,13 @@ export const RIVER_SECRET_NAMES = {
   requestV2: "RIVER_BRIDGE_REQUEST_HMAC_DEV_V2",
   webhookV1: "RIVER_BRIDGE_WEBHOOK_HMAC_DEV_V1",
   webhookV2: "RIVER_BRIDGE_WEBHOOK_HMAC_DEV_V2",
+} as const;
+
+export const RIVER_PROD_SECRET_NAMES = {
+  requestV1: "RIVER_BRIDGE_REQUEST_HMAC_PROD_V1",
+  requestV2: "RIVER_BRIDGE_REQUEST_HMAC_PROD_V2",
+  webhookV1: "RIVER_BRIDGE_WEBHOOK_HMAC_PROD_V1",
+  webhookV2: "RIVER_BRIDGE_WEBHOOK_HMAC_PROD_V2",
 } as const;
 
 export interface RiverAuthConfig {
@@ -49,19 +59,27 @@ export interface RiverWebhookConfig {
 
 const list = (v: string | undefined) => (v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 
-export function riverEnv(env: NodeJS.ProcessEnv = process.env) {
-  const scopes = list(env.RIVER_DEV_SCOPES);
-  const base = env.RIVER_DEV_BRIDGE_BASE_URL?.trim().replace(/\/+$/, "") || null;
+/** Reads one environment's River config. Dev and prod never share a variable, key id or default. */
+export function riverEnvFor(name: EnvName, env: NodeJS.ProcessEnv = process.env) {
+  const p = name === "prod" ? "RIVER_PROD" : "RIVER_DEV";
+  const get = (suffix: string) => env[`${p}_${suffix}`]?.trim();
+  const scopes = list(get("SCOPES"));
+  const base = get("BRIDGE_BASE_URL")?.replace(/\/+$/, "") || null;
   return {
-    audience: env.RIVER_DEV_AUDIENCE?.trim() || DEV_AUDIENCE,
-    allowedEmails: list(env.RIVER_DEV_BRIDGE_EMAILS),
-    requestKeyIds: [env.RIVER_DEV_REQUEST_KEY_ID_V1?.trim() || "bridge-to-carwash-dev-v1", env.RIVER_DEV_REQUEST_KEY_ID_V2?.trim() || "bridge-to-carwash-dev-v2"] as const,
+    audience: get("AUDIENCE") || (name === "prod" ? PROD_AUDIENCE : DEV_AUDIENCE),
+    allowedEmails: list(get("BRIDGE_EMAILS")),
+    requestKeyIds: [get("REQUEST_KEY_ID_V1") || `bridge-to-carwash-${name}-v1`, get("REQUEST_KEY_ID_V2") || `bridge-to-carwash-${name}-v2`] as const,
     scopes: (scopes.length ? scopes : DEFAULT_SCOPES).filter((s): s is ApiScope => (DEFAULT_SCOPES as string[]).includes(s)),
-    clientId: env.RIVER_DEV_CLIENT_ID?.trim() || "river-mobile",
+    clientId: get("CLIENT_ID") || "river-mobile",
     webhookUrl: base && base.startsWith("https://") ? `${base}/hooks/carwash` : null,
-    webhookKeyIds: [env.RIVER_DEV_WEBHOOK_KEY_ID_V1?.trim() || "carwash-to-bridge-dev-v1", env.RIVER_DEV_WEBHOOK_KEY_ID_V2?.trim() || "carwash-to-bridge-dev-v2"] as const,
-    webhookActive: (env.RIVER_DEV_WEBHOOK_ACTIVE?.trim() === "v2" ? 1 : 0) as 0 | 1,
+    webhookKeyIds: [get("WEBHOOK_KEY_ID_V1") || `carwash-to-bridge-${name}-v1`, get("WEBHOOK_KEY_ID_V2") || `carwash-to-bridge-${name}-v2`] as const,
+    webhookActive: (get("WEBHOOK_ACTIVE") === "v2" ? 1 : 0) as 0 | 1,
   };
+}
+
+/** Dev config (kept for existing callers). */
+export function riverEnv(env: NodeJS.ProcessEnv = process.env) {
+  return riverEnvFor("dev", env);
 }
 
 /** One structured log line per auth attempt (allow or deny). No secrets, tokens or signatures. */
