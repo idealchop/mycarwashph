@@ -2,7 +2,7 @@
 import { isRiverSource, RIVER_CUSTOMER_CARD_CLASS, RiverCustomerBadge } from "@/components/common/river-customer-badge";
 
 import { Button, Input, cn } from "@river-apps/ui";
-import { BarChart3, Camera, Check, Plus, ScanLine, Smartphone } from "lucide-react";
+import { BarChart3, Camera, Check, Plus, ScanLine } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { BottomSheet } from "@/components/shop/bottom-sheet";
 import { RiverIcon, iconSrc } from "@/components/river-icon";

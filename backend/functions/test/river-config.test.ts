@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SCOPES, DEV_AUDIENCE, riverEnv } from "../src/river/config.js";
+import { DEFAULT_SCOPES, DEV_AUDIENCE, PROD_AUDIENCE, RIVER_PROD_SECRET_NAMES, RIVER_SECRET_NAMES, riverEnv, riverEnvFor } from "../src/river/config.js";
 import { FirestoreNonceStore } from "../src/river/nonce-store.js";
 import { MemoryStore } from "../src/store/memory-store.js";
 
@@ -32,5 +32,50 @@ describe("River config", () => {
     expect(await b.claim("k2", "n1", now)).toBe("ok");
     const [row] = await store.list<{ expireAt: Date }>("river_nonces");
     expect(row!.expireAt.getTime() - now.getTime()).toBe(10 * 60_000);
+  });
+});
+
+describe("River config: prod", () => {
+  it("defaults to the prod origin and prod key ids, with no callers and no webhook URL", () => {
+    const c = riverEnvFor("prod", {});
+    expect(c.audience).toBe(PROD_AUDIENCE);
+    expect(c.audience).toBe("https://mycarwash-prod--mycarwashph.asia-southeast1.hosted.app");
+    expect(c.allowedEmails).toEqual([]);
+    expect(c.scopes).toEqual(DEFAULT_SCOPES);
+    expect(c.requestKeyIds).toEqual(["bridge-to-carwash-prod-v1", "bridge-to-carwash-prod-v2"]);
+    expect(c.webhookKeyIds).toEqual(["carwash-to-bridge-prod-v1", "carwash-to-bridge-prod-v2"]);
+    expect(c.webhookUrl).toBeNull();
+  });
+
+  it("reads only RIVER_PROD_* variables and builds the bridgeProd webhook URL", () => {
+    const env = {
+      RIVER_DEV_BRIDGE_EMAILS: "dev@x.iam.gserviceaccount.com",
+      RIVER_DEV_BRIDGE_BASE_URL: "https://asia-southeast1-rivermobile-ph.cloudfunctions.net/bridge",
+      RIVER_PROD_BRIDGE_EMAILS: "248617671827-compute@developer.gserviceaccount.com",
+      RIVER_PROD_BRIDGE_BASE_URL: "https://asia-southeast1-rivermobile-ph.cloudfunctions.net/bridgeProd/",
+      RIVER_PROD_WEBHOOK_ACTIVE: "v2",
+    };
+    const c = riverEnvFor("prod", env);
+    expect(c.allowedEmails).toEqual(["248617671827-compute@developer.gserviceaccount.com"]);
+    expect(c.webhookUrl).toBe("https://asia-southeast1-rivermobile-ph.cloudfunctions.net/bridgeProd/hooks/carwash");
+    expect(c.webhookKeyIds[c.webhookActive]).toBe("carwash-to-bridge-prod-v2");
+    expect(riverEnvFor("prod", { RIVER_PROD_BRIDGE_BASE_URL: "http://insecure.example" }).webhookUrl).toBeNull();
+    // Dev ignores prod variables and keeps its own defaults.
+    const d = riverEnvFor("dev", { RIVER_PROD_BRIDGE_EMAILS: "p@x", RIVER_PROD_AUDIENCE: "https://other.example" });
+    expect(d.allowedEmails).toEqual([]);
+    expect(d.audience).toBe(DEV_AUDIENCE);
+    expect(riverEnv(env).webhookUrl).toBe("https://asia-southeast1-rivermobile-ph.cloudfunctions.net/bridge/hooks/carwash");
+  });
+
+  it("names prod secrets separately from dev secrets", () => {
+    const dev = Object.values(RIVER_SECRET_NAMES);
+    const prod = Object.values(RIVER_PROD_SECRET_NAMES);
+    expect(prod).toEqual([
+      "RIVER_BRIDGE_REQUEST_HMAC_PROD_V1",
+      "RIVER_BRIDGE_REQUEST_HMAC_PROD_V2",
+      "RIVER_BRIDGE_WEBHOOK_HMAC_PROD_V1",
+      "RIVER_BRIDGE_WEBHOOK_HMAC_PROD_V2",
+    ]);
+    expect(new Set([...dev, ...prod]).size).toBe(8);
   });
 });

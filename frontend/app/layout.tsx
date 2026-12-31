@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "@river-apps/tokens/fonts.css";
 import "./globals.css";
 import { Providers } from "@/components/providers";
+import { UpdatePrompt } from "@/components/pwa/update-prompt";
 import { brand } from "@/src/config/brand";
 
 const SITE_URL =
@@ -34,6 +35,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body className="font-sans text-ink antialiased">
         <Providers>{children}</Providers>
+        <UpdatePrompt />
       </body>
     </html>
   );
