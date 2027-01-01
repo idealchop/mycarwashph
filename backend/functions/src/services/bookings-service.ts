@@ -130,7 +130,7 @@ export interface ApiBookingInput {
 /** River Mobile booking (POST /v1/orders or legacy POST /v1/bookings). Only listed shops and listed services are bookable. */
 export async function createApiBooking(store: DocStore, clientId: string, input: ApiBookingInput, now: Date) {
   const business = await store.get<Business>(paths.business(input.shopId));
-  if (!business || !business.riverMobile.listed || business.planStatus !== "active") {
+  if (!business || business.riverMobile?.listed === false || business.planStatus !== "active") {
     throw notFound("Shop not found or not listed on River Mobile.");
   }
   for (const serviceId of input.serviceIds) {

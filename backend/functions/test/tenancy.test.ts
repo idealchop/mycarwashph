@@ -103,7 +103,7 @@ describe("business tenancy", () => {
     expect(res.status).toBe(200);
     expect(res.body.businesses).toEqual([{
       id: shopA, name: "Alice Wash", plan: "partner", planStatus: "active", role: "staff",
-      address: null, location: null, phoneE164: expect.any(String), riverMobileListed: false,
+      address: null, location: null, phoneE164: expect.any(String), riverMobileListed: true,
       logoUrl: null,
       hours: null,
       settings: { dailyTargetCentavos: null },

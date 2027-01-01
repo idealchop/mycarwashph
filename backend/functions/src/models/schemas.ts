@@ -70,7 +70,7 @@ export const serviceSchema = z.object({
   icon: z.enum(SERVICE_ICONS).nullable().optional(),
   pricesBySize: z.partialRecord(vehicleSize, centavos.nullable()).default({}),
   active: z.boolean().default(true),
-  listedOnRiverMobile: z.boolean().default(false),
+  listedOnRiverMobile: z.boolean().default(true),
 });
 export const updateServiceSchema = serviceSchema.extend({ category: z.enum(SERVICE_CATEGORIES) }).partial().strict();
 

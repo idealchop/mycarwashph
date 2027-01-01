@@ -42,7 +42,7 @@ function EditForm({ profile, canEdit }: { profile: (BusinessProfile & { hours?: 
   const [hours, setHours] = useState(profile?.hours ?? "");
   const [address, setAddress] = useState(profile?.address ?? "");
   const [location, setLocation] = useState<ShopLocation | null>(profile?.location ?? null);
-  const listed = profile?.riverMobile?.listed ?? false;
+  const listed = profile?.riverMobile?.listed !== false;
   const [logoUrl, setLogoUrl] = useState<string | null>(profile?.logoUrl ?? null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);

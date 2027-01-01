@@ -37,7 +37,7 @@ export function publicRoutes(deps: Deps) {
 
   async function listedShop(shopId: string) {
     const b = await store.get<Business>(paths.business(shopId));
-    if (!b || !b.riverMobile.listed || b.planStatus !== "active" || b.deletedAt) throw notFound("Shop not found or not listed on River Mobile.");
+    if (!b || b.riverMobile?.listed === false || b.planStatus !== "active" || b.deletedAt) throw notFound("Shop not found or not listed on River Mobile.");
     return b;
   }
 
