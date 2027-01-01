@@ -75,7 +75,14 @@ describe("bays auto-seeding, staff photos, River Partner & E-wallet", () => {
     const idA = a.body.data.id as string;
     const idB = b.body.data.id as string;
 
-    // E-wallet load blocked while River Partner is off
+    // New shops start with River Partner ON, so the E-wallet is available right away.
+    expect(a.body.data.riverMobile.listed).toBe(true);
+    expect(b.body.data.riverMobile.listed).toBe(true);
+    const defaultState = await request(app).get("/me/river-partner").set(auth("owner-rp"));
+    expect(defaultState.body.data.enabled).toBe(true);
+
+    // Owner turns River Partner off: explicit false still blocks the E-wallet.
+    await request(app).post("/me/river-partner").set(auth("owner-rp")).send({ enabled: false });
     const blockedLoad = await request(app)
       .post(`/businesses/${idA}/e-wallet/load`)
       .set(auth("owner-rp"))

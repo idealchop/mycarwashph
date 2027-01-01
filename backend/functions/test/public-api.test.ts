@@ -65,10 +65,10 @@ describe("River Mobile /v1 API and Scan", () => {
       expect((await get({ now: new Date(Date.now() - 6 * 60_000) })).status).toBe(401);
       expect((await get({ now: new Date(Date.now() + 6 * 60_000) })).status).toBe(401);
       expect((await get({ keyId: "bridge-to-carwash-dev-v0" })).status).toBe(401);
-      // Same signed headers twice: first passes auth (404, not listed), second is a replay.
+      // Same signed headers twice: first passes auth (200, listed by default), second is a replay.
       const signed = signRequest({ method: "GET", pathWithQuery: `/v1/shops/${shop}`, body: "", keyId: "bridge-to-carwash-dev-v1", secret: SECRET_V1, authorization: bridgeToken() });
       const headers = { ...signed.headers, "X-Forwarded-Proto": "https" };
-      expect((await request(ctx.publicApp).get(`/v1/shops/${shop}`).set(headers)).status).toBe(404);
+      expect((await request(ctx.publicApp).get(`/v1/shops/${shop}`).set(headers)).status).toBe(200);
       expect((await request(ctx.publicApp).get(`/v1/shops/${shop}`).set(headers)).status).toBe(401);
     });
 
@@ -115,8 +115,13 @@ describe("River Mobile /v1 API and Scan", () => {
     });
   });
 
-  it("only exposes shops that opted in to River Mobile", async () => {
+  it("lists new shops on River Mobile by default and hides a shop whose owner turned it off", async () => {
+    // New shop: River Partner ON by default.
+    expect((await riverCall(ctx.publicApp, "GET", `/v1/shops/${shop}`)).status).toBe(200);
+    // Owner turns River Partner off: explicit false still hides the shop.
+    await request(ctx.app).patch(`/businesses/${shop}`).set(auth("alice")).send({ riverMobileListed: false });
     expect((await book()).status).toBe(404);
+    expect((await riverCall(ctx.publicApp, "GET", `/v1/shops/${shop}`)).status).toBe(404);
     await request(ctx.app).patch(`/businesses/${shop}`).set(auth("alice")).send({ riverMobileListed: true });
     expect((await riverCall(ctx.publicApp, "GET", `/v1/shops/${shop}`)).status).toBe(200);
   });

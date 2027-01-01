@@ -78,7 +78,8 @@ export function riverGeoFor(b: {
   location?: { lat: number; lng: number } | null;
   deletedAt?: string | null;
 }): string | null {
-  if (!b.riverMobile?.listed || b.deletedAt || !b.location) return null;
+  // Listed unless the owner explicitly turned River Partner off.
+  if (b.riverMobile?.listed === false || b.deletedAt || !b.location) return null;
   const { lat, lng } = b.location;
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
   return encodeGeohash(lat, lng, 9);

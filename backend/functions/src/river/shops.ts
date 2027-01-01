@@ -92,7 +92,7 @@ export async function listNearbyShops(store: DocStore, q: ShopsQuery) {
   for (const b of pages.flat()) {
     if (seen.has(b.id)) continue;
     seen.add(b.id);
-    if (!b.riverMobile?.listed || b.deletedAt || !b.location || !(b.address || b.location.formattedAddress)) continue;
+    if (b.riverMobile?.listed === false || b.deletedAt || !b.location || !(b.address || b.location.formattedAddress)) continue;
     const d = distanceKm(q.lat, q.lng, b.location.lat, b.location.lng);
     if (d <= q.radiusKm) rows.push({ b, d });
   }

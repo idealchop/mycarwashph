@@ -24,7 +24,7 @@ export function meRoutes(deps: Deps) {
         address: business.address ?? null,
         location: business.location ?? null,
         phoneE164: business.phoneE164 ?? null,
-        riverMobileListed: business.riverMobile?.listed ?? false,
+        riverMobileListed: business.riverMobile?.listed !== false,
         settings: business.settings ?? { dailyTargetCentavos: null },
         photoUrls: business.photoUrls ?? [],
         logoUrl: business.logoUrl ?? null,

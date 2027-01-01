@@ -31,7 +31,7 @@ function viewOf(raw: EWalletState | null, nowIso: string): EWalletView {
 }
 
 function assertRiverPartnerOn(business: Doc<Business>) {
-  if (!business.riverMobile?.listed) {
+  if (business.riverMobile?.listed === false) {
     throw badRequest("Turn on River Partner to use your E-wallet.");
   }
 }

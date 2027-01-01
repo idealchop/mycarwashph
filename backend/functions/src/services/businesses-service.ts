@@ -26,7 +26,11 @@ export async function createBusiness(
   now: Date,
 ): Promise<{ business: Doc<Business>; member: Doc<Member> }> {
   const existingOwned = (await listMyBusinesses(store, user.uid)).filter((r) => r.role === "owner");
-  const inheritRiverPartner = existingOwned.some((r) => r.business.riverMobile?.listed === true);
+  // River Partner is ON by default for a new owner. An added location follows the owner's current
+  // choice: ON unless every location they already own was explicitly turned off.
+  const inheritRiverPartner = existingOwned.length === 0
+    ? true
+    : existingOwned.some((r) => r.business.riverMobile?.listed !== false);
   const businessId = store.newId();
   const at = now.toISOString();
   const loc = input.location ?? null;
@@ -167,7 +171,7 @@ export async function getRiverPartnerState(store: DocStore, uid: string) {
     name: business.name,
     address: business.address ?? business.location?.formattedAddress ?? null,
     hasPin: Boolean(business.location),
-    listed: business.riverMobile?.listed === true,
+    listed: business.riverMobile?.listed !== false,
   }));
   return {
     enabled: locations.some((l) => l.listed),
