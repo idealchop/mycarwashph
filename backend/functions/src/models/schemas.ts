@@ -197,6 +197,12 @@ export const createExpenseSchema = z.object({
   date: z.string().regex(/^\d{8}$/).optional(),
 });
 
+// River Mobile allows signed-in customers without a phone, including migrated accounts.
+const riverCustomerPhone = z.preprocess(
+  (value) => value === null || (typeof value === "string" && value.trim() === "") ? undefined : value,
+  phoneE164.optional(),
+);
+
 export const v1CreateBookingSchema = z.object({
   shopId: id,
   serviceIds: z.array(id).min(1).max(10),
@@ -207,7 +213,7 @@ export const v1CreateBookingSchema = z.object({
   customer: z.object({
     ref: z.string().min(1).max(128),
     name,
-    phoneE164: phoneE164.optional(),
+    phoneE164: riverCustomerPhone,
   }),
   externalBookingRef: z.string().max(128).optional(),
   notes: z.string().max(500).optional(),
@@ -223,7 +229,7 @@ export const v1CreateOrderSchema = z.object({
   vehicleSize,
   /** Accepted for compatibility; never stored (no plate numbers). */
   plate: z.string().trim().max(12).optional(),
-  customer: z.object({ ref: z.string().min(1).max(128), name, phoneE164: phoneE164.optional() }),
+  customer: z.object({ ref: z.string().min(1).max(128), name, phoneE164: riverCustomerPhone }),
   externalRef: z.string().max(128).optional(),
   notes: z.string().max(500).optional(),
 });
