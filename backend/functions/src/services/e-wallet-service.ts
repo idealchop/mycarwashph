@@ -13,7 +13,7 @@ export interface EWalletView extends EWalletState {
 const MAX_TRANSACTIONS = 100;
 
 function viewOf(raw: EWalletState | null, nowIso: string): EWalletView {
-  const balanceCentavos = Math.max(0, Number(raw?.balanceCentavos) || 0);
+  const balanceCentavos = Math.round(Number(raw?.balanceCentavos) || 0);
   const transactions = Array.isArray(raw?.transactions) ? raw.transactions : [];
   const pendingWithdrawCentavos = transactions
     .filter((t) => t.type === "withdraw" && t.status === "pending")
@@ -63,7 +63,7 @@ export async function requestEWalletLoad(
   let nextState!: EWalletState;
   await store.runTransaction(async (tx) => {
     const cur = await tx.get<EWalletState>(paths.eWallet(business.id));
-    const balanceCentavos = Math.max(0, Number(cur?.balanceCentavos) || 0);
+    const balanceCentavos = Math.round(Number(cur?.balanceCentavos) || 0);
     const prev = Array.isArray(cur?.transactions) ? cur.transactions : [];
     nextState = {
       balanceCentavos,
@@ -166,7 +166,7 @@ export async function cancelEWalletTransaction(
     if (!target) throw notFound("Transaction not found.");
     if (target.status !== "pending") throw badRequest("Only pending requests can be cancelled.");
     nextState = {
-      balanceCentavos: Math.max(0, Number(cur?.balanceCentavos) || 0),
+      balanceCentavos: Math.round(Number(cur?.balanceCentavos) || 0),
       transactions: prev.map((t) => (t.id === txId ? { ...t, status: "cancelled" as const, updatedAt: at } : t)),
       updatedAt: at,
     };
